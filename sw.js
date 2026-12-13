@@ -1,5 +1,5 @@
 // Folio service worker: offline app shell, cached libraries, and the Android share target.
-const VERSION = 'folio-v1.0.0';
+const VERSION = 'folio-v1.0.1';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 
@@ -50,19 +50,21 @@ async function cacheFirst(req) {
   return res;
 }
 
+// Network first. On a slow connection, fall back to the saved copy after 4 s,
+// but only if one exists: otherwise keep waiting for the network.
 async function networkFirst(req) {
-  try {
-    const res = await Promise.race([
-      fetch(req),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
-    ]);
+  const cached = () => caches.match(req, { ignoreSearch: req.mode === 'navigate' })
+    .then((hit) => hit || (req.mode === 'navigate' ? caches.match('index.html') : undefined));
+  const net = fetch(req).then(async (res) => {
     if (res.ok && res.type === 'basic') (await caches.open(SHELL)).put(req, res.clone());
     return res;
+  });
+  const slow = new Promise((resolve) => setTimeout(async () => resolve(await cached()), 4000));
+  try {
+    const first = await Promise.race([net, slow]);
+    return first || (await net);
   } catch {
-    const hit = await caches.match(req, { ignoreSearch: req.mode === 'navigate' });
-    if (hit) return hit;
-    if (req.mode === 'navigate') return caches.match('index.html');
-    return new Response('Offline', { status: 503 });
+    return (await cached()) || new Response('Offline', { status: 503 });
   }
 }
 
