@@ -669,6 +669,7 @@ export function initReader() {
   Object.assign(el, {
     root: $('#reader'),
     viewport: $('#r-viewport'),
+    topZone: $('#r-topzone'),
     page: $('#r-page'),
     ribbon: $('#r-ribbon'),
     statusL: $('#r-status-left'),
@@ -733,7 +734,9 @@ export function initReader() {
   // swipe with drag-follow
   let drag = null;
   let suppressClick = false;
+  let lastPointer = 'touch';
   el.viewport.addEventListener('pointerdown', (e) => {
+    lastPointer = e.pointerType;
     if (e.button !== 0 || !S.open) return;
     drag = { x: e.clientX, y: e.clientY, t: Date.now(), dx: 0, active: false, id: e.pointerId };
   });
@@ -779,15 +782,18 @@ export function initReader() {
     if (a) { e.preventDefault(); followLink(a); return; }
     const mark = e.target.closest('mark.hl');
     if (mark && !S.chromeOn) { editHighlight(mark.dataset.hl); return; }
-    if (S.chromeOn) { setChrome(false); return; }
-    const r = el.viewport.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    const y = e.clientY - r.top;
-    if (x > 0.82 && y < 56) { toggleBookmark(); return; }
-    if (x < 0.3) prev();
-    else if (x > 0.7) next();
-    else setChrome(true);
+    // Touch: a tap only shows/hides the toolbars; swipes turn pages.
+    // Mouse: clicking the outer edges still turns pages (there's no swipe on desktop).
+    if (lastPointer === 'mouse' && !S.chromeOn) {
+      const r = el.viewport.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width;
+      if (x < 0.2) return prev();
+      if (x > 0.8) return next();
+    }
+    setChrome(!S.chromeOn);
   });
+  // the strip above the text (where the bookmark ribbon sits) also toggles the toolbars
+  el.topZone.addEventListener('click', () => { if (S.open) setChrome(!S.chromeOn); });
   // top/bottom bars: tapping empty area of chrome shouldn't fall through
   $('#r-status').addEventListener('click', (e) => { if (e.target === e.currentTarget) setChrome(!S.chromeOn); });
 

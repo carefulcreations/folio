@@ -5,7 +5,8 @@ from PIL import Image, ImageDraw
 OUT = Path(__file__).resolve().parent.parent / "icons"
 OUT.mkdir(exist_ok=True)
 
-BG = (180, 83, 42)       # terracotta
+BG = (0, 46, 102)        # navy #002E66 (triad base)
+RIBBON = (210, 86, 31)   # orange #D2561F (triad red-orange point)
 PAGE = (247, 241, 230)   # paper
 INK = (43, 38, 32)
 LINE = (190, 178, 160)
@@ -26,7 +27,7 @@ def draw(size, safe=1.0, rounded=False):
     x0, y0 = cx - pw / 2, cy - ph / 2 + S * 0.01 * k
     # soft shadow
     d.rounded_rectangle([x0 + S * 0.018 * k, y0 + S * 0.026 * k, x0 + pw + S * 0.018 * k, y0 + ph + S * 0.026 * k],
-                        radius=int(S * 0.03 * k), fill=(120, 50, 22))
+                        radius=int(S * 0.03 * k), fill=(0, 26, 60))
     d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=int(S * 0.03 * k), fill=PAGE)
     # text lines
     lx0 = x0 + pw * 0.16
@@ -38,13 +39,13 @@ def draw(size, safe=1.0, rounded=False):
         d.rounded_rectangle([lx0, y, lx0 + (lx1 - lx0) * w, y + lh * 0.42], radius=int(lh * 0.21), fill=LINE)
         y += lh * 1.25
     # title bar (heading)
-    d.rounded_rectangle([lx0, y0 + ph * 0.13, lx0 + (lx1 - lx0) * 0.55, y0 + ph * 0.13 + lh * 0.62], radius=int(lh * 0.3), fill=INK)
+    d.rounded_rectangle([lx0, y0 + ph * 0.13, lx0 + (lx1 - lx0) * 0.55, y0 + ph * 0.13 + lh * 0.62], radius=int(lh * 0.3), fill=BG)
     # ribbon
     rw = pw * 0.15
     rx = x0 + pw * 0.70
     ry0 = y0 - S * 0.0
     ry1 = y0 + ph * 0.30
-    d.polygon([(rx, ry0), (rx + rw, ry0), (rx + rw, ry1), (rx + rw / 2, ry1 - rw * 0.55), (rx, ry1)], fill=INK)
+    d.polygon([(rx, ry0), (rx + rw, ry0), (rx + rw, ry1), (rx + rw / 2, ry1 - rw * 0.55), (rx, ry1)], fill=RIBBON)
     return im.resize((size, size), Image.LANCZOS)
 
 

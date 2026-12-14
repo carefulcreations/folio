@@ -15,10 +15,10 @@ screen like an app, works offline, and keeps everything on the device.
 - **Android share sheet**: share a PDF, link or text from any app straight to Folio.
 
 **Read like a Kindle**
-- Real page turns (tap the edges, swipe, or use arrow keys), slide or instant.
+- Swipe to turn pages (arrow keys or clicking the page edges on a computer); tap anywhere to show the toolbars.
 - Contents with nested chapters (from the PDF outline / EPUB table of contents / headings).
 - Saves your place automatically, per book, stable across font and screen changes.
-- Bookmarks (tap the top-right corner of a page), highlights in 4 colours, notes, copy all notes.
+- Bookmarks (toolbar ribbon button), highlights in 4 colours, notes, copy all notes.
 - Search inside the book, with “Back to 34%” after any jump.
 - Progress line: time left in chapter (learns your reading speed), time left in book, page, location.
 - Font (4 styles), size, spacing, margins, justification; 6 themes: Paper, White, Sepia, E-ink, Night, Black.
