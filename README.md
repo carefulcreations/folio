@@ -18,6 +18,7 @@ screen like an app, works offline, and keeps everything on the device.
 - Swipe to turn pages (arrow keys or clicking the page edges on a computer); tap anywhere to show the toolbars.
 - Contents with nested chapters (from the PDF outline / EPUB table of contents / headings).
 - Saves your place automatically, per book, stable across font and screen changes.
+- Podcast transcripts: paste an Apple Podcasts link, an RSS feed, or search by show name; works for shows that publish a transcript in their feed (Podcasting 2.0). .vtt and .srt files work too.
 - Bookmarks (toolbar ribbon button), highlights in 4 colours, notes, copy all notes.
 - Search inside the book, with “Back to 34%” after any jump.
 - Progress line: time left in chapter (learns your reading speed), time left in book, page, location.

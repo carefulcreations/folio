@@ -1,7 +1,7 @@
 import { $, $$, h, icon, toast, fmtDate, fmtBytes, isIOS, isStandalone } from './util.js';
 import { getAllBooks, getBook, putBook, deleteBook, getContent, addBook, takeInbox } from './db.js';
 import { settings, applyTheme } from './settings.js';
-import { initSheets, openSheet, closeSheet, handlePop, confirmDialog, inputDialog } from './sheets.js';
+import { initSheets, openSheet, closeSheet, handlePop, confirmDialog, inputDialog, sheetOpen } from './sheets.js';
 import { initReader, openReader, closeReader, readerOpen, themeSwatches } from './reader.js';
 
 let installEvent = null;
@@ -64,7 +64,7 @@ async function renderLibrary() {
   }
 }
 
-const kindLabel = (k) => ({ pdf: 'PDF', epub: 'EPUB', web: 'Web article', html: 'Web page', text: 'Text' }[k] || 'Document');
+const kindLabel = (k) => ({ pdf: 'PDF', epub: 'EPUB', web: 'Web article', html: 'Web page', text: 'Text', podcast: 'Podcast' }[k] || 'Document');
 
 function progressBar(pct, slim = false) {
   const bar = h('span', { class: 'prog' + (slim ? ' slim' : ''), role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'prog-in' }));
@@ -147,7 +147,10 @@ async function runImport(label, fn) {
   } catch (e) {
     closeSheet('sheet-progress', 'done');
     if (e?.name === 'AbortError' || ctl.signal.aborted) toast('Cancelled');
-    else {
+    else if (e?.podcastFeed) openPodcast(e.podcastFeed);
+    else if (e?.openUrl) {
+      if (await confirmDialog('Transcript can’t be downloaded', e.message, 'Open transcript page')) window.open(e.openUrl, '_blank', 'noopener,noreferrer');
+    } else {
       console.error(e);
       await confirmDialog('Couldn’t make a book from that', e?.message || String(e), 'OK');
     }
@@ -161,6 +164,7 @@ const importer = () => import('./import.js');
 async function addFromUrl(url) {
   if (!url.trim()) return;
   closeSheet('sheet-add');
+  if (/podcasts\.apple\.com\//i.test(url)) { openPodcast(url); return; }
   const { importUrl } = await importer();
   runImport('Getting your link', (ui) => importUrl(url, ui));
 }
@@ -181,6 +185,70 @@ async function addFiles(files) {
 async function addText(text, title) {
   const { importText } = await importer();
   runImport('Making your book', (ui) => importText(text, title || null, ui));
+}
+
+// ------------------------------------------------------------------ podcasts
+
+let podCtl = null;
+function openPodcast(prefill = '') {
+  closeSheet('sheet-add');
+  if (!sheetOpen('sheet-podcast')) openSheet('sheet-podcast', { onClose: () => podCtl?.abort() });
+  $('#pod-input').value = prefill;
+  $('#pod-list').replaceChildren();
+  $('#pod-status').textContent = 'In Apple Podcasts, tap ••• on an episode, choose Share → Copy Link, and paste it here. Works when the show publishes a transcript in its feed.';
+  if (prefill) findPodcast(prefill);
+}
+
+async function findPodcast(q) {
+  q = q.trim();
+  if (!q) return;
+  podCtl?.abort();
+  const ctl = (podCtl = new AbortController());
+  const status = $('#pod-status'), list = $('#pod-list');
+  const pod = await import('./podcast.js');
+  list.replaceChildren();
+  try {
+    if (!/^https?:\/\/|^[\w-]+(\.[\w-]+)+\//i.test(q)) {
+      status.textContent = 'Searching…';
+      const shows = await pod.searchShows(q, ctl.signal);
+      if (ctl.signal.aborted) return;
+      status.textContent = shows.length ? 'Pick the show:' : 'No shows found. Try another name, or paste a link.';
+      list.append(...shows.map((sh) => h('button', { class: 'pod-item', onclick: () => showEpisodes(sh.feedUrl) },
+        h('b', {}, sh.title), h('small', {}, sh.author || ''))));
+      return;
+    }
+    await showEpisodes(q, ctl);
+  } catch (e) {
+    if (ctl.signal.aborted) return;
+    status.textContent = e?.message || String(e);
+  }
+}
+
+async function showEpisodes(input, ctl) {
+  if (!ctl) { podCtl?.abort(); ctl = podCtl = new AbortController(); }
+  const status = $('#pod-status'), list = $('#pod-list');
+  const pod = await import('./podcast.js');
+  list.replaceChildren();
+  status.textContent = 'Checking the show’s feed for transcripts…';
+  let res;
+  try { res = await pod.resolvePodcast(input, ctl.signal); } catch (e) {
+    if (!ctl.signal.aborted) status.textContent = e?.message || String(e);
+    return;
+  }
+  if (ctl.signal.aborted) return;
+  const { show, episodes, focus } = res;
+  const go = (ep) => { closeSheet('sheet-podcast'); runImport('Getting the transcript', (ui) => pod.importEpisode(show, ep, ui)); };
+  if (focus?.transcripts.length) { go(focus); return; }
+  const withT = episodes.filter((e) => e.transcripts.length).length;
+  status.textContent = withT
+    ? `${show.title}: ${withT} of ${episodes.length} episodes have a transcript.` + (focus ? ' The episode you linked doesn’t have one.' : '')
+    : `${show.title} doesn’t publish transcripts in its feed, so there’s nothing for Folio to download. If you can copy the transcript text somewhere, use Paste text instead.`;
+  if (!withT) return;
+  const item = (ep) => h('button', { class: 'pod-item', disabled: !ep.transcripts.length, onclick: () => go(ep) },
+    h('b', {}, ep.title),
+    h('small', {}, [ep.date ? fmtDate(ep.date) : '', ep.duration ? pod.clock(ep.duration) : ''].filter(Boolean).join(' · ')),
+    ep.transcripts.length ? h('span', { class: 'tag' }, 'TRANSCRIPT') : null);
+  list.append(...episodes.slice(0, 300).map(item));
 }
 
 // ------------------------------------------------------------------ settings, backup, install
@@ -273,7 +341,9 @@ function wire() {
     if (act === 'pick-images') { closeSheet('sheet-add'); $('#image-input').click(); }
     if (act === 'camera') { closeSheet('sheet-add'); $('#camera-input').click(); }
     if (act === 'paste') { closeSheet('sheet-add'); openSheet('sheet-paste'); }
+    if (act === 'podcast') openPodcast();
   });
+  $('#pod-form').onsubmit = (e) => { e.preventDefault(); $('#pod-input').blur(); findPodcast($('#pod-input').value); };
   $('#url-form').onsubmit = (e) => { e.preventDefault(); addFromUrl($('#url-input').value); $('#url-input').value = ''; };
   for (const id of ['#file-input', '#image-input', '#camera-input']) {
     $(id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); };
