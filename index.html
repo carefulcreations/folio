@@ -22,6 +22,12 @@
 <body>
 <svg class="sprite" aria-hidden="true">
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></symbol>
+  <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-skip-back" viewBox="0 0 24 24"><path d="M18 18l-8-6 8-6zM6 6v12"/></symbol>
+  <symbol id="i-skip-fwd" viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></symbol>
+  <symbol id="i-voice" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M18 6a4 4 0 0 1 0 6M21 3.5a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
@@ -98,6 +104,7 @@
     <div class="r-title" id="r-title"></div>
     <button class="icon-btn" id="r-toc-btn" aria-label="Contents and notes"><svg><use href="#i-list"/></svg></button>
     <button class="icon-btn" id="r-search-btn" aria-label="Search in book"><svg><use href="#i-search"/></svg></button>
+    <button class="icon-btn" id="r-tts-btn" aria-label="Read aloud"><svg><use href="#i-headphones"/></svg></button>
     <button class="icon-btn" id="r-aa-btn" aria-label="Display settings"><svg><use href="#i-type"/></svg></button>
     <button class="icon-btn" id="r-bm-btn" aria-label="Bookmark this page"><svg><use href="#i-bookmark"/></svg></button>
   </header>
@@ -108,6 +115,14 @@
     <div class="r-loc" id="r-loc"></div>
   </footer>
 
+  <div class="tts-bar" id="tts-bar" hidden>
+    <button class="icon-btn" data-tts="back" aria-label="Previous sentence"><svg><use href="#i-skip-back"/></svg></button>
+    <button class="icon-btn tts-play" data-tts="toggle" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+    <button class="icon-btn" data-tts="fwd" aria-label="Next sentence"><svg><use href="#i-skip-fwd"/></svg></button>
+    <button class="tts-rate" data-tts="rate" aria-label="Reading speed">1×</button>
+    <button class="icon-btn" data-tts="voice" aria-label="Choose voice"><svg><use href="#i-voice"/></svg></button>
+    <button class="icon-btn" data-tts="stop" aria-label="Stop reading"><svg><use href="#i-x"/></svg></button>
+  </div>
   <div class="sel-bar" id="sel-bar" hidden>
     <button class="sw c-yellow" data-hl="yellow" aria-label="Highlight yellow"></button>
     <button class="sw c-blue" data-hl="blue" aria-label="Highlight blue"></button>
@@ -271,6 +286,13 @@
   <div class="aa-row"><span class="aa-label">Page turn</span><div class="seg" id="aa-anim"></div></div>
   <div class="themes" id="aa-themes"></div>
   <label class="check"><input type="checkbox" id="aa-wake"> Keep screen on while reading</label>
+</div>
+
+<div class="sheet tall" id="sheet-voice" role="dialog" aria-modal="true" aria-labelledby="voice-title" hidden>
+  <div class="grab"></div>
+  <h2 id="voice-title">Reading voice</h2>
+  <p class="pod-status" id="voice-tip"></p>
+  <div class="pod-list" id="voice-list"></div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

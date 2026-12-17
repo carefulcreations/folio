@@ -1,12 +1,12 @@
 // Folio service worker: offline app shell, cached libraries, and the Android share target.
-const VERSION = 'folio-v1.3.0';
+const VERSION = 'folio-v1.4.0';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 
 const SHELL_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/settings.js', 'js/sheets.js', 'js/reader.js',
-  'js/sanitize.js', 'js/text.js', 'js/import.js', 'js/pdf.js', 'js/epub.js', 'js/ocr.js', 'js/podcast.js',
+  'js/sanitize.js', 'js/text.js', 'js/import.js', 'js/pdf.js', 'js/epub.js', 'js/ocr.js', 'js/podcast.js', 'js/viewer.js',
   'vendor/purify.es.mjs', 'vendor/jszip.min.js', 'vendor/Readability.js',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',

@@ -119,6 +119,13 @@ async function importHtml(html, { url, fallbackTitle, source }, ui) {
     if (href.startsWith('#')) { a.removeAttribute('href'); continue; }
     try { a.setAttribute('href', baseHref ? new URL(href, baseHref).href : href); } catch { a.removeAttribute('href'); }
   }
+  // Make image addresses absolute too, picking up lazy-loaded sources, so they can be saved below.
+  for (const img of doc.querySelectorAll('img')) {
+    const src = bestImageSrc(img);
+    if (!src) continue;
+    try { img.setAttribute('src', baseHref ? new URL(src, baseHref).href : src); } catch { /* leave it */ }
+    img.removeAttribute('srcset');
+  }
   const docTitle = doc.title;
   let article = null;
   try {
@@ -141,10 +148,69 @@ async function importHtml(html, { url, fallbackTitle, source }, ui) {
   const author = /wikipedia\.org$/.test(host) ? 'Wikipedia' :
     (byline && byline.length <= 80 && byline !== byline.toUpperCase() ? byline : '') ||
     (article?.siteName || '').trim().slice(0, 80) || host;
+  await embedImages(box.body, ui);
   const htmlStr = box.body.firstElementChild.innerHTML;
 
   const { chapters, toc } = splitHtmlByHeadings(htmlStr, title);
   return save({ title, author, chapters, toc, kind: url ? 'web' : 'html' }, source, url);
+}
+
+// ---------------------------------------------------------------- article images
+
+function bestImageSrc(img) {
+  const real = (v) => v && !/^data:/i.test(v) && !/(blank|spacer|pixel|placeholder)\.(gif|png)/i.test(v) ? v : null;
+  const fromSet = (set) => {
+    if (!set) return null;
+    const c = set.split(',').map((p) => p.trim().split(/\s+/)).filter((p) => p[0]);
+    const w = c.map(([u, d]) => ({ u, w: parseInt(d, 10) || 0 })).sort((a, b) => a.w - b.w);
+    return (w.find((x) => x.w >= 700) || w[w.length - 1])?.u || null;
+  };
+  return real(img.getAttribute('data-src')) || real(img.getAttribute('data-lazy-src')) || real(img.getAttribute('data-original')) ||
+    fromSet(img.getAttribute('data-srcset')) || fromSet(img.getAttribute('srcset')) || real(img.getAttribute('src'));
+}
+
+/**
+ * Download an article's pictures once, at import, and store them inside the book, so nothing loads
+ * from the internet while reading. Sites that block other apps from downloading their images
+ * (no CORS) just lose those pictures; their alt text is kept.
+ */
+async function embedImages(root, ui) {
+  const imgs = [...root.querySelectorAll('img')].filter((i) => /^https:\/\//i.test(i.getAttribute('src') || '')).slice(0, 60);
+  if (!imgs.length) return;
+  let done = 0;
+  const one = async (img) => {
+    checkAbort(ui.signal);
+    const url = img.getAttribute('src');
+    try {
+      if (/\.svg(\?|$)/i.test(url)) return;
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 15000);
+      ui.signal?.addEventListener('abort', () => ctl.abort(), { once: true });
+      const res = await fetch(url, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal }).finally(() => clearTimeout(timer));
+      if (!res.ok) return;
+      const blob = await res.blob();
+      if (!/^image\/(jpeg|png|webp|gif|avif)/.test(blob.type) || blob.size > 10 * 1024 * 1024) return;
+      const bmp = await createImageBitmap(blob);
+      if (bmp.width < 60 || bmp.height < 60) { bmp.close(); img.remove(); return; } // icons, tracking pixels
+      const k = Math.min(1, 1200 / bmp.width);
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      const cx = c.getContext('2d');
+      cx.fillStyle = '#fff';
+      cx.fillRect(0, 0, c.width, c.height);
+      cx.drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close();
+      img.setAttribute('src', c.toDataURL('image/jpeg', 0.82));
+      c.width = c.height = 0;
+    } catch (e) {
+      if (e?.name === 'AbortError' && ui.signal?.aborted) throw e;
+    } finally {
+      ui.progress(`Saving pictures (${++done} of ${imgs.length})`, 0.45 + (done / imgs.length) * 0.4);
+    }
+  };
+  const queue = [...imgs];
+  await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await one(queue.shift()); }));
 }
 
 /** Split long HTML at top-level h1/h2 when the article is long enough to deserve chapters. */

@@ -104,6 +104,7 @@ export function blockHtml(b) {
   switch (b.type) {
     case 'h1': case 'h2': case 'h3': return `<${b.type}${id}>${body}</${b.type}>`;
     case 'hr': return `<hr${id}>`;
+    case 'img': return /^data:image\/(jpeg|png|webp);base64,/.test(b.src || '') ? `<figure${id}><img src="${b.src}" alt=""></figure>` : '';
     case 'quote': return `<blockquote${id}><p>${body}</p></blockquote>`;
     case 'pre': return `<pre${id}>${escapeHtml(b.text)}</pre>`;
     case 'li': return `<li${id}>${body}</li>`;
@@ -134,7 +135,7 @@ const wc = (s) => (s ? (s.match(/\S+/g) || []).length : 0);
  * Returns { chapters: [{title, html}], toc: [{title, level, ch, anchor}] }.
  */
 export function chaptersFromBlocks(blocks, fallbackTitle, opts = {}) {
-  if (!opts.splits) blocks = blocks.filter((b) => b.type === 'hr' || (b.text && b.text.trim()));
+  if (!opts.splits) blocks = blocks.filter((b) => b.type === 'hr' || b.type === 'img' || (b.text && b.text.trim()));
   blocks.forEach((b, i) => { if (/^h[123]$/.test(b.type) && !b.id) b.id = 'f-h' + i; });
 
   let splits = opts.splits; // [{index, title, level}]

@@ -1,6 +1,6 @@
 // The paginated reader: CSS-column pagination, character-offset positions (stable across
 // font and screen changes), bookmarks, highlights & notes, contents, search, and progress.
-import { $, $$, h, icon, uid, debounce, fmtMinutes, fmtDate, toast } from './util.js';
+import { $, $$, h, icon, uid, debounce, fmtMinutes, fmtDate, toast, isIOS } from './util.js';
 import { sanitizeHtml, htmlStats } from './sanitize.js';
 import { getBook, getContent, putBook } from './db.js';
 import { settings, THEMES, FONTS, LH, MARGIN, applyTheme } from './settings.js';
@@ -64,6 +64,7 @@ export async function openReader(id, { onClose } = {}) {
 export async function closeReader(fromHistory = false) {
   if (!S.open) return;
   saveProgress.flush();
+  ttsStop();
   S.open = false;
   releaseWake();
   hideSelBar();
@@ -238,6 +239,8 @@ function setPage(p, animate = true) {
   if (!animate) requestAnimationFrame(() => el.page.classList.remove('no-trans'));
   updateStatus();
   saveProgress();
+  if (T.on && !T.turning && S.page !== T.page) { T.page = S.page; ttsUserTurned(); }
+  T.page = S.page;
 }
 
 // ------------------------------------------------------------------ navigation
@@ -534,6 +537,228 @@ async function editHighlight(id) {
   await renderChapter(S.ch, { off: keepOff });
 }
 
+// ------------------------------------------------------------------ read aloud
+// Uses the phone's own text-to-speech voices (works offline, nothing leaves the device).
+// Speaks one sentence at a time so it can highlight the sentence, follow along page by page,
+// and survive platform quirks with long utterances.
+
+const T = { on: false, playing: false, sents: [], i: 0, ch: -1, token: 0, turning: false, page: -1 };
+const RATES = [0.8, 1, 1.15, 1.3, 1.5, 1.75, 2];
+const ttsOk = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+
+function englishish(v) { return /^en(-|_|$)/i.test(v.lang); }
+function voiceScore(v) {
+  let s = 0;
+  if (/premium/i.test(v.name)) s += 50;
+  if (/enhanced|natural|neural|wavenet|online/i.test(v.name)) s += 40;
+  if (/siri/i.test(v.name)) s += 35;
+  if (/google/i.test(v.name)) s += 20;
+  if (/samantha|ava|zoe|evan|nathan|allison|tom|karen|daniel|serena|moira/i.test(v.name)) s += 10;
+  if (/compact|eloquence|novelty|whisper|bad news|bells|boing|bubbles|cellos|jester|organ|trinoids|zarvox|albert|fred|junior|ralph|kathy|superstar|grandpa|grandma|rocko|sandy|shelley|reed|flo|eddy/i.test(v.name)) s -= 60;
+  if (/^en-(US|GB)/i.test(v.lang)) s += 5;
+  if (v.localService) s += 2;
+  return s;
+}
+function voices() {
+  const all = ttsOk() ? speechSynthesis.getVoices() : [];
+  const en = all.filter(englishish);
+  return (en.length ? en : all).sort((a, b) => voiceScore(b) - voiceScore(a) || a.name.localeCompare(b.name));
+}
+function chosenVoice() {
+  const list = voices();
+  return list.find((v) => v.voiceURI === settings.ttsVoice) || list[0] || null;
+}
+
+/** Sentences of the current chapter as DOM-text offsets, never crossing a paragraph/heading boundary. */
+function buildSentences() {
+  const BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,figcaption,td,th,dt,dd,caption';
+  const runs = [];
+  let cur = null, lastBlock = null;
+  S.nodes.forEach((n, i) => {
+    const b = n.parentElement?.closest(BLOCK) || n.parentElement;
+    if (!cur || b !== lastBlock) { cur = { start: S.starts[i], end: S.starts[i] }; runs.push(cur); lastBlock = b; }
+    cur.end = S.starts[i] + n.data.length;
+  });
+  const full = S.nodes.map((n) => n.data).join('');
+  const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('en', { granularity: 'sentence' }) : null;
+  const out = [];
+  const push = (a, b) => {
+    const raw = full.slice(a, b);
+    const lead = raw.length - raw.trimStart().length;
+    const text = raw.trim();
+    if (!/[\p{L}\p{N}]/u.test(text)) return;
+    a += lead; b = a + text.length;
+    // Very long sentences: break at a comma/semicolon so highlighting and pausing stay responsive.
+    let from = a;
+    while (b - from > 260) {
+      const chunk = full.slice(from, from + 260);
+      const cut = Math.max(chunk.lastIndexOf(', '), chunk.lastIndexOf('; '), chunk.lastIndexOf(' — '), chunk.lastIndexOf(': '));
+      const at = cut > 80 ? cut + 1 : chunk.lastIndexOf(' ') > 80 ? chunk.lastIndexOf(' ') : 260;
+      out.push({ start: from, end: from + at });
+      from += at;
+      while (from < b && /\s/.test(full[from])) from++;
+    }
+    if (b > from) out.push({ start: from, end: b });
+  };
+  for (const r of runs) {
+    const text = full.slice(r.start, r.end);
+    if (seg) for (const x of seg.segment(text)) push(r.start + x.index, r.start + x.index + x.segment.length);
+    else for (const m of text.matchAll(/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g)) push(r.start + m.index, r.start + m.index + m[0].length);
+  }
+  return out.map((x) => ({ ...x, text: full.slice(x.start, x.end).replace(/\s+/g, ' ') }));
+}
+
+function domRange(start, end) {
+  const r = document.createRange();
+  const a = nodeIndexAt(start), b = nodeIndexAt(Math.max(start, end - 1));
+  r.setStart(S.nodes[a], Math.min(start - S.starts[a], S.nodes[a].data.length));
+  r.setEnd(S.nodes[b], Math.min(end - S.starts[b], S.nodes[b].data.length));
+  return r;
+}
+function ttsMark(sent) {
+  if (!window.CSS?.highlights || typeof Highlight === 'undefined') return;
+  if (!sent) { CSS.highlights.delete('tts'); return; }
+  try { CSS.highlights.set('tts', new Highlight(domRange(sent.start, sent.end))); } catch { /* stale nodes */ }
+}
+
+function ttsUi() {
+  if (el.root.classList.contains('tts-on') !== T.on) {
+    el.root.classList.toggle('tts-on', T.on);
+    // Make room for the player so it never covers the text.
+    T.turning = true;
+    relayout();
+    T.turning = false;
+  }
+  el.ttsBar.hidden = !T.on;
+  $('#r-tts-btn').classList.toggle('active', T.on);
+  const play = el.ttsBar.querySelector('[data-tts="toggle"]');
+  play.setAttribute('aria-label', T.playing ? 'Pause' : 'Play');
+  play.querySelector('use').setAttribute('href', T.playing ? '#i-pause' : '#i-play');
+  el.ttsBar.querySelector('[data-tts="rate"]').textContent = `${settings.ttsRate}×`;
+}
+
+function ttsStartAt(off) {
+  T.sents = buildSentences();
+  T.ch = S.ch;
+  // First sentence that starts on this page (a sentence running in from the previous page is skipped,
+  // so following along never flips back a page).
+  let i = T.sents.findIndex((x) => x.start >= off);
+  if (i < 0) i = T.sents.findIndex((x) => x.end > off);
+  T.i = Math.max(0, i);
+}
+
+async function ttsStart() {
+  if (!ttsOk()) { toast('Read aloud isn’t available in this browser'); return; }
+  T.on = true;
+  ttsStartAt(pageStart(S.page));
+  setChrome(false);
+  T.playing = true;
+  ttsUi();
+  ttsSpeak();
+}
+
+function ttsStop() {
+  if (!T.on) return;
+  T.on = false;
+  T.playing = false;
+  T.token++;
+  if (ttsOk()) speechSynthesis.cancel();
+  ttsMark(null);
+  ttsUi();
+}
+
+function ttsPause() {
+  T.playing = false;
+  T.token++;
+  speechSynthesis.cancel();
+  ttsUi();
+}
+
+function ttsResume() {
+  if (T.ch !== S.ch) ttsStartAt(pageStart(S.page));
+  T.playing = true;
+  ttsUi();
+  ttsSpeak();
+}
+
+async function ttsSpeak() {
+  if (!T.on || !T.playing) return;
+  const token = ++T.token;
+  if (T.ch !== S.ch) ttsStartAt(pageStart(S.page));
+  if (T.i >= T.sents.length) {
+    // End of chapter: carry on into the next one.
+    if (S.ch < S.chapters.length - 1) {
+      T.turning = true;
+      await renderChapter(S.ch + 1, {});
+      T.turning = false;
+      if (token !== T.token) return;
+      ttsStartAt(0);
+      return ttsSpeak();
+    }
+    toast('You’ve reached the end');
+    return ttsStop();
+  }
+  const sent = T.sents[T.i];
+  // Follow along: turn to the page this sentence starts on.
+  const p = pageOfOffset(sent.start);
+  if (p !== S.page) { T.turning = true; setPage(p); T.page = p; T.turning = false; }
+  ttsMark(sent);
+  const u = new SpeechSynthesisUtterance(sent.text);
+  const v = chosenVoice();
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
+  u.rate = settings.ttsRate;
+  u.onend = () => { if (token !== T.token) return; T.i++; ttsSpeak(); };
+  u.onerror = (e) => {
+    if (token !== T.token || e.error === 'interrupted' || e.error === 'canceled') return;
+    if (e.error === 'not-allowed') { ttsPause(); toast('Tap play to start reading'); return; }
+    T.i++;
+    setTimeout(ttsSpeak, 50);
+  };
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+
+function ttsSkip(d) {
+  T.i = Math.max(0, Math.min(T.sents.length - 1, T.i + d));
+  if (T.playing) { speechSynthesis.cancel(); ttsSpeak(); }
+  else { ttsMark(T.sents[T.i]); const p = pageOfOffset(T.sents[T.i].start); if (p !== S.page) { T.turning = true; setPage(p); T.turning = false; } }
+}
+
+/** The reader turned the page by hand while listening: continue from the top of that page. */
+function ttsUserTurned() {
+  if (!T.on || T.turning) return;
+  T.token++;
+  speechSynthesis.cancel();
+  ttsStartAt(pageStart(S.page));
+  if (T.playing) ttsSpeak(); else ttsMark(null);
+}
+
+function openVoices() {
+  const tip = $('#voice-tip');
+  const render = () => {
+    const list = voices();
+    const cur = chosenVoice();
+    tip.textContent = isIOS()
+      ? 'For the most natural sound, download an Enhanced or Premium voice: iPhone Settings → Accessibility → Spoken Content → Voices → English. Then pick it here.'
+      : 'These are the voices built into your device. Voices marked Natural, Enhanced or Google usually sound best. You can add more in your phone’s text-to-speech settings.';
+    $('#voice-list').replaceChildren(...(list.length ? list.slice(0, 60).map((v) => h('button', {
+      class: 'pod-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
+      onclick: () => {
+        settings.ttsVoice = v.voiceURI;
+        render();
+        const u = new SpeechSynthesisUtterance('This is how I will read your book.');
+        u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
+        if (T.playing) ttsPause();
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+      },
+    }, h('b', {}, v.name.replace(/\s*\(.*?\)\s*$/, '')), h('small', {}, [v.lang, voiceScore(v) >= 35 ? 'high quality' : '', v.localService ? '' : 'needs internet'].filter(Boolean).join(' · ')))) : [h('p', { class: 'pod-status' }, 'No voices found on this device.')]));
+  };
+  render();
+  speechSynthesis.onvoiceschanged = render;
+  openSheet('sheet-voice');
+}
+
 // ------------------------------------------------------------------ panels
 
 function pctOf(ch, off) {
@@ -715,6 +940,7 @@ export function initReader() {
     loc: $('#r-loc'),
     slider: $('#r-slider'),
     selBar: $('#sel-bar'),
+    ttsBar: $('#tts-bar'),
     bmBtn: $('#r-bm-btn'),
   });
 
@@ -722,6 +948,21 @@ export function initReader() {
   $('#r-toc-btn').onclick = () => openToc('toc');
   $('#r-search-btn').onclick = () => openSearch();
   $('#r-aa-btn').onclick = () => openAa();
+  $('#r-tts-btn').onclick = () => (T.on ? ttsStop() : ttsStart());
+  el.ttsBar.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-tts]')?.dataset.tts;
+    if (act === 'toggle') T.playing ? ttsPause() : ttsResume();
+    if (act === 'back') ttsSkip(-1);
+    if (act === 'fwd') ttsSkip(1);
+    if (act === 'stop') ttsStop();
+    if (act === 'voice') openVoices();
+    if (act === 'rate') {
+      settings.ttsRate = RATES[(RATES.indexOf(settings.ttsRate) + 1) % RATES.length] || 1;
+      ttsUi();
+      if (T.playing) { speechSynthesis.cancel(); ttsSpeak(); }
+    }
+  });
+  if (ttsOk()) speechSynthesis.getVoices(); // starts loading the voice list
   el.bmBtn.onclick = () => toggleBookmark();
   el.statusL.onclick = (e) => {
     e.stopPropagation();
@@ -836,6 +1077,8 @@ export function initReader() {
     if (!sel.isCollapsed || !el.selBar.hidden) { clearSel(); return; }
     const a = e.target.closest('a[href]');
     if (a) { e.preventDefault(); followLink(a); return; }
+    const pic = e.target.closest('img');
+    if (pic && el.page.contains(pic) && !S.chromeOn) { import('./viewer.js').then((v) => v.viewImage(pic.src)); return; }
     const mark = e.target.closest('mark.hl');
     if (mark && !S.chromeOn) { showSelBar(mark.dataset.hl); return; }
     // Touch: a tap only shows/hides the toolbars; swipes turn pages.

@@ -50,14 +50,23 @@ export async function importPdf(data, { name, signal, progress, confirm }) {
     // ---- 1. Text extraction
     const pages = [];
     let chars = 0;
+    const imgBudget = { count: 0, bytes: 0 };
     for (let i = 1; i <= n; i++) {
       checkAbort(signal);
       const page = await doc.getPage(i);
       const vp = page.getViewport({ scale: 1 });
       const tc = await page.getTextContent();
-      const lines = toLines(tc.items);
-      chars += lines.reduce((s, l) => s + l.text.length, 0);
-      pages.push({ n: i, lines, h: vp.height, w: vp.width });
+      let lines = toLines(tc.items);
+      const pageChars = lines.reduce((s, l) => s + l.text.length, 0);
+      chars += pageChars;
+      // Pictures: only for pages that have real text (scans go through OCR instead).
+      let images = [];
+      if (pageChars > 40) {
+        images = await extractImages(page, pdfjs.OPS, pageChars, imgBudget).catch(() => []);
+        // Labels inside a chart or diagram are part of the picture, not the text.
+        if (images.length) lines = lines.filter((l) => !images.some((im) => l.x >= im.x0 - 2 && l.xEnd <= im.x1 + 2 && l.y >= im.y0 - 2 && l.y <= im.y1 + 2));
+      }
+      pages.push({ n: i, lines, images, h: vp.height, w: vp.width });
       page.cleanup();
       progress(`Reading page ${i} of ${n}`, (i / n) * 0.7);
       if (i % 10 === 0) await tick();
@@ -139,6 +148,107 @@ async function renderCover(doc) {
   const url = c.toDataURL('image/jpeg', 0.72);
   c.width = c.height = 0;
   return url;
+}
+
+// ---------- pictures
+
+const IMG_MAX_PER_BOOK = 300;
+const IMG_MAX_BYTES = 60 * 1024 * 1024;
+const IMG_MAX_PX = 1200;
+
+/** Find where images are painted on a page (in PDF units), then crop them from a rendering of the page. */
+async function extractImages(page, OPS, pageChars, budget) {
+  if (budget.count >= IMG_MAX_PER_BOOK || budget.bytes >= IMG_MAX_BYTES) return [];
+  const view = page.view; // [x0, y0, x1, y1]
+  const pw = view[2] - view[0], ph = view[3] - view[1];
+  const ol = await page.getOperatorList();
+  const mul = (a, b) => [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1], a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3], a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+  let m = [1, 0, 0, 1, 0, 0];
+  const stack = [];
+  let boxes = [];
+  const IMG_OPS = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject]);
+  for (let k = 0; k < ol.fnArray.length; k++) {
+    const fn = ol.fnArray[k], args = ol.argsArray[k];
+    if (fn === OPS.save) stack.push(m);
+    else if (fn === OPS.restore) m = stack.pop() || [1, 0, 0, 1, 0, 0];
+    else if (fn === OPS.transform) m = mul(m, args);
+    else if (fn === OPS.paintFormXObjectBegin) { stack.push(m); if (Array.isArray(args?.[0]) && args[0].length === 6) m = mul(m, args[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) m = stack.pop() || [1, 0, 0, 1, 0, 0];
+    else if (IMG_OPS.has(fn)) {
+      const pts = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]);
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      boxes.push({ x0: Math.max(view[0], Math.min(...xs)), y0: Math.max(view[1], Math.min(...ys)), x1: Math.min(view[2], Math.max(...xs)), y1: Math.min(view[3], Math.max(...ys)) });
+    }
+  }
+  // Keep real pictures: not tiny icons or rules, not a full-page background behind the text.
+  boxes = boxes.filter((b) => {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    if (w < 50 || h < 40 || w * h < pw * ph * 0.015) return false;
+    if (w * h > pw * ph * 0.8 && pageChars > 200) return false;
+    return true;
+  });
+  // Merge overlapping or touching pieces (images are often drawn in tiles).
+  for (let merged = true; merged;) {
+    merged = false;
+    for (let i = 0; i < boxes.length && !merged; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      const touching = a.x0 <= b.x1 + 4 && b.x0 <= a.x1 + 4 && a.y0 <= b.y1 + 4 && b.y0 <= a.y1 + 4;
+      // Side-by-side panels of one figure (overlapping rows, small gap) read better kept together.
+      const vOverlap = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      const sideBySide = vOverlap > 0.4 * Math.min(a.y1 - a.y0, b.y1 - b.y0) && Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1) < pw * 0.25;
+      if (touching || sideBySide) {
+        boxes[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+        boxes.splice(j, 1);
+        merged = true;
+        break;
+      }
+    }
+  }
+  boxes = boxes.slice(0, 12);
+  if (!boxes.length) return [];
+
+  const scale = Math.min(2.5, 1800 / Math.max(pw, ph));
+  const vp = page.getViewport({ scale });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(vp.width);
+  canvas.height = Math.round(vp.height);
+  await page.render({ canvasContext: canvas.getContext('2d'), canvas, viewport: vp, background: '#ffffff' }).promise;
+  const out = [];
+  for (const b of boxes) {
+    if (budget.count >= IMG_MAX_PER_BOOK || budget.bytes >= IMG_MAX_BYTES) break;
+    const t = vp.transform;
+    const ax = t[0] * b.x0 + t[2] * b.y0 + t[4], ay = t[1] * b.x0 + t[3] * b.y0 + t[5];
+    const bx = t[0] * b.x1 + t[2] * b.y1 + t[4], by = t[1] * b.x1 + t[3] * b.y1 + t[5];
+    const sx = Math.max(0, Math.floor(Math.min(ax, bx))), sy = Math.max(0, Math.floor(Math.min(ay, by)));
+    const sw = Math.min(canvas.width - sx, Math.ceil(Math.abs(bx - ax))), sh = Math.min(canvas.height - sy, Math.ceil(Math.abs(by - ay)));
+    if (sw < 20 || sh < 20) continue;
+    const k = Math.min(1, IMG_MAX_PX / sw);
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw * k);
+    c.height = Math.round(sh * k);
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(canvas, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    if (isBlank(cx, c.width, c.height)) { c.width = c.height = 0; continue; }
+    const src = c.toDataURL('image/jpeg', 0.82);
+    c.width = c.height = 0;
+    budget.count++;
+    budget.bytes += src.length;
+    out.push({ ...b, src });
+  }
+  canvas.width = canvas.height = 0;
+  return out;
+}
+
+function isBlank(ctx, w, h) {
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 24));
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let min = 255, max = 0;
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) {
+    const i = (y * w + x) * 4, v = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  return max - min < 12;
 }
 
 // ---------- line reconstruction
@@ -253,7 +363,10 @@ function buildBlocks(pages) {
 
   for (const p of pages) {
     let firstOnPage = true;
+    const imgs = [...(p.images || [])].sort((a, b) => b.y1 - a.y1); // top of page first
+    const placeImage = (im) => { flush(); blocks.push({ type: 'img', src: im.src, page: p.n }); prev = null; firstOnPage = false; };
     for (const l of p.lines) {
+      while (imgs.length && l.y < imgs[0].y1) placeImage(imgs.shift());
       const t = l.text;
       const heading = l.fs >= bodyFs * 1.18 && t.length < 160 && /[\p{L}\p{N}]/u.test(t);
       if (heading) {
@@ -277,6 +390,8 @@ function buildBlocks(pages) {
           // Continue across a page break only if the sentence clearly runs on.
           const lastText = para.lines[para.lines.length - 1].trim();
           newPara = /[.!?:"”’)\]]$/.test(lastText) || !/^[a-zà-ÿ(,;]/.test(t);
+        } else if (!prev) {
+          newPara = true;
         } else {
           const dy = prev.y - l.y;
           const indent = l.x - leftX;
@@ -299,6 +414,7 @@ function buildBlocks(pages) {
       prev = l;
       firstOnPage = false;
     }
+    for (const im of imgs) placeImage(im);
   }
   flush();
   // Anchor the first block of every page so outline links and page jumps resolve.
@@ -353,7 +469,7 @@ function chaptersFromOutline(blocks, outline, title) {
     const st = simplify(o.title);
     for (let i = pageStart(o.page) ?? blocks.length; i < blocks.length && blocks[i].page <= o.page + 1; i++) {
       const b = blocks[i];
-      if (!/^h[123]$/.test(b.type) && b.text.length > 140) continue;
+      if (b.type === 'img' || (!/^h[123]$/.test(b.type) && b.text.length > 140)) continue;
       const sb = simplify(b.text);
       if (sb && st && (sb === st || (sb.length > 3 && st.includes(sb)) || (st.length > 3 && sb.includes(st)))) { idx = i; break; }
     }
