@@ -1,5 +1,5 @@
 // Folio service worker: offline app shell, cached libraries, and the Android share target.
-const VERSION = 'folio-v1.2.1';
+const VERSION = 'folio-v1.3.0';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 

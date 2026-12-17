@@ -2,7 +2,7 @@
 const KEY = 'folio.settings.v1';
 
 export const THEMES = [
-  { id: 'paper', name: 'Paper', bg: '#f4efe6', fg: '#2b2620' },
+  { id: 'paper', name: 'Paper', bg: '#f7f2e7', fg: '#24232a' },
   { id: 'white', name: 'White', bg: '#ffffff', fg: '#1a1a1a' },
   { id: 'sepia', name: 'Sepia', bg: '#ecdfc6', fg: '#4a3a28' },
   { id: 'eink', name: 'E-ink', bg: '#e9e9e6', fg: '#111111' },

@@ -5,9 +5,9 @@ from PIL import Image, ImageDraw
 OUT = Path(__file__).resolve().parent.parent / "icons"
 OUT.mkdir(exist_ok=True)
 
-BG = (0, 46, 102)        # navy #002E66 (triad base)
-RIBBON = (210, 86, 31)   # orange #D2561F (triad red-orange point)
-PAGE = (247, 241, 230)   # paper
+BG = (27, 45, 82)        # navy #1B2D52
+RIBBON = (123, 30, 43)   # maroon #7B1E2B
+PAGE = (247, 242, 231)   # ivory
 INK = (43, 38, 32)
 LINE = (190, 178, 160)
 
@@ -27,7 +27,7 @@ def draw(size, safe=1.0, rounded=False):
     x0, y0 = cx - pw / 2, cy - ph / 2 + S * 0.01 * k
     # soft shadow
     d.rounded_rectangle([x0 + S * 0.018 * k, y0 + S * 0.026 * k, x0 + pw + S * 0.018 * k, y0 + ph + S * 0.026 * k],
-                        radius=int(S * 0.03 * k), fill=(0, 26, 60))
+                        radius=int(S * 0.03 * k), fill=(14, 25, 48))
     d.rounded_rectangle([x0, y0, x0 + pw, y0 + ph], radius=int(S * 0.03 * k), fill=PAGE)
     # text lines
     lx0 = x0 + pw * 0.16
