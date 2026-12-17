@@ -23,8 +23,6 @@ const S = {
   startCache: new Map(),
   open: false,
   chromeOn: false,
-  jumpFrom: null,
-  jumpTurns: 0,
   lastTurn: 0,
   wakeLock: null,
   plain: new Map(),
@@ -46,7 +44,6 @@ export async function openReader(id, { onClose } = {}) {
   let acc = 0;
   for (const c of book.chapters) { S.chStart.push(acc); acc += c.chars; }
   S.plain.clear();
-  S.jumpFrom = null;
   S.onClose = onClose;
   S.open = true;
 
@@ -250,7 +247,6 @@ function globalOff() { return (S.chStart[S.ch] || 0) + pageStart(S.page); }
 async function next() {
   hideSelBar();
   trackSpeed();
-  if (S.jumpFrom && ++S.jumpTurns > 6) setJumpBack(null);
   if (S.page < S.pageCount - 1) setPage(S.page + 1);
   else if (S.ch < S.chapters.length - 1) await renderChapter(S.ch + 1, {});
   else { toast('You’ve reached the end'); bump(1); }
@@ -268,9 +264,8 @@ function bump(dir) {
   el.page.animate([{ translate: '0' }, { translate: `${-dir * 14}px` }, { translate: '0' }], { duration: 260, easing: 'ease-out' });
 }
 
-/** Jump to a position, remembering where we came from. */
-export async function goTo({ ch, off = 0, anchor = null, flash = null }, remember = true) {
-  if (remember) setJumpBack({ ch: S.ch, off: pageStart(S.page) });
+/** Jump to a position. */
+export async function goTo({ ch, off = 0, anchor = null, flash = null }) {
   setChrome(false);
   await renderChapter(ch, anchor ? { anchor } : { off }, flash);
 }
@@ -279,16 +274,6 @@ function goToGlobal(g) {
   let ch = 0;
   for (let i = 0; i < S.chStart.length; i++) if (S.chStart[i] <= g) ch = i;
   return goTo({ ch, off: g - S.chStart[ch] });
-}
-
-function setJumpBack(pos) {
-  S.jumpFrom = pos;
-  S.jumpTurns = 0;
-  const b = el.jumpback;
-  if (!pos) { b.hidden = true; return; }
-  const pct = Math.round(((S.chStart[pos.ch] + pos.off) / S.book.totalChars) * 100);
-  b.querySelector('span').textContent = `Back to ${pct}%`;
-  b.hidden = false;
 }
 
 // ------------------------------------------------------------------ progress & status
@@ -461,14 +446,65 @@ function selectionInPage() {
   return { start, end, text: sel.toString() };
 }
 
-function showSelBar() { el.selBar.hidden = false; setChrome(false); }
-function hideSelBar() { el.selBar.hidden = true; }
+// The bar works on either a fresh text selection or an existing highlight that was tapped.
+// Phones can clear the selection as soon as a bar button is touched, so the last selection is kept.
+let lastSel = null;   // { start, end, text, ch }
+let activeHl = null;  // id of the tapped highlight
 
-async function addHighlight(color, withNote = false) {
-  const s = selectionInPage();
-  if (!s) return;
+function showSelBar(hlId = null) {
+  activeHl = hlId;
+  el.selBar.querySelector('[data-sel="remove"]').hidden = !hlId;
+  el.selBar.querySelector('[data-sel="search"]').hidden = !!hlId;
+  for (const sw of el.selBar.querySelectorAll('[data-hl]')) {
+    const cur = hlId && (S.book.highlights || []).find((x) => x.id === hlId)?.color === sw.dataset.hl;
+    sw.classList.toggle('on', !!cur);
+  }
+  markActive(hlId);
+  el.selBar.hidden = false;
+  setChrome(false);
+}
+function hideSelBar() {
+  el.selBar.hidden = true;
+  if (activeHl) markActive(null);
+  activeHl = null;
+}
+function markActive(id) {
+  for (const m of el.page.querySelectorAll('mark.hl.active')) m.classList.remove('active');
+  if (id) for (const m of el.page.querySelectorAll(`mark.hl[data-hl="${CSS.escape(id)}"]`)) m.classList.add('active');
+}
+function currentSel() {
+  const live = selectionInPage();
+  if (live) return { ...live, ch: S.ch };
+  return lastSel && lastSel.ch === S.ch ? lastSel : null;
+}
+function clearSel() {
+  lastSel = null;
   getSelection().removeAllRanges();
   hideSelBar();
+}
+
+async function recolorHighlight(id, color) {
+  const hl = (S.book.highlights || []).find((x) => x.id === id);
+  if (!hl) return;
+  hl.color = color;
+  hideSelBar();
+  await putBook(S.book);
+  for (const m of el.page.querySelectorAll(`mark.hl[data-hl="${CSS.escape(id)}"]`)) m.className = `hl c-${color}${hl.note ? ' has-note' : ''}`;
+}
+
+async function removeHighlight(id) {
+  const keepOff = pageStart(S.page);
+  S.book.highlights = (S.book.highlights || []).filter((x) => x.id !== id);
+  hideSelBar();
+  await putBook(S.book);
+  await renderChapter(S.ch, { off: keepOff });
+  toast('Highlight removed');
+}
+
+async function addHighlight(color, withNote = false) {
+  const s = currentSel();
+  if (!s) return;
+  clearSel();
   let { start, end } = s;
   const keepOff = pageStart(S.page);
   const all = S.book.highlights || [];
@@ -678,7 +714,6 @@ export function initReader() {
     chapter: $('#r-chapter'),
     loc: $('#r-loc'),
     slider: $('#r-slider'),
-    jumpback: $('#r-jumpback'),
     selBar: $('#sel-bar'),
     bmBtn: $('#r-bm-btn'),
   });
@@ -688,7 +723,6 @@ export function initReader() {
   $('#r-search-btn').onclick = () => openSearch();
   $('#r-aa-btn').onclick = () => openAa();
   el.bmBtn.onclick = () => toggleBookmark();
-  el.jumpback.onclick = () => { const p = S.jumpFrom; setJumpBack(null); if (p) goTo(p, false); };
   el.statusL.onclick = (e) => {
     e.stopPropagation();
     const i = STATUS_MODES.indexOf(settings.status);
@@ -713,22 +747,44 @@ export function initReader() {
   el.slider.onchange = () => goToGlobal(Math.floor((+el.slider.value / 1000) * S.book.totalChars));
 
   // selection → highlight bar
+  let barTouched = 0;
   document.addEventListener('selectionchange', debounce(() => {
     if (!S.open) return;
-    if (selectionInPage()) showSelBar(); else hideSelBar();
+    const s = selectionInPage();
+    if (s) { lastSel = { ...s, ch: S.ch }; showSelBar(); return; }
+    // A collapse caused by touching the bar itself shouldn't close it.
+    if (activeHl || Date.now() - barTouched < 600) return;
+    lastSel = null;
+    hideSelBar();
   }, 120));
+  el.selBar.addEventListener('pointerdown', () => (barTouched = Date.now()), true);
   el.selBar.addEventListener('pointerdown', (e) => e.preventDefault()); // keep selection alive
   el.selBar.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.hl) return addHighlight(b.dataset.hl);
-    const s = selectionInPage();
-    if (b.dataset.sel === 'note') return addHighlight('yellow', true);
-    if (b.dataset.sel === 'copy' && s) {
-      try { await navigator.clipboard.writeText(s.text); toast('Copied'); } catch { toast('Couldn’t access the clipboard'); }
-      getSelection().removeAllRanges(); hideSelBar();
+    barTouched = Date.now();
+    const act = b.dataset.sel;
+    if (act === 'close') return clearSel();
+    if (activeHl) {
+      const id = activeHl;
+      const hl = (S.book.highlights || []).find((x) => x.id === id);
+      if (b.dataset.hl) return recolorHighlight(id, b.dataset.hl);
+      if (act === 'remove') return removeHighlight(id);
+      if (act === 'note') { hideSelBar(); return editHighlight(id); }
+      if (act === 'copy' && hl) {
+        try { await navigator.clipboard.writeText(hl.text); toast('Copied'); } catch { toast('Couldn’t access the clipboard'); }
+        hideSelBar();
+      }
+      return;
     }
-    if (b.dataset.sel === 'search' && s) { getSelection().removeAllRanges(); hideSelBar(); openSearch(s.text.slice(0, 80)); }
+    if (b.dataset.hl) return addHighlight(b.dataset.hl);
+    const s = currentSel();
+    if (act === 'note') return addHighlight('yellow', true);
+    if (act === 'copy' && s) {
+      try { await navigator.clipboard.writeText(s.text); toast('Copied'); } catch { toast('Couldn’t access the clipboard'); }
+      clearSel();
+    }
+    if (act === 'search' && s) { clearSel(); openSearch(s.text.slice(0, 80)); }
   });
 
   // swipe with drag-follow
@@ -777,11 +833,11 @@ export function initReader() {
   el.viewport.addEventListener('click', (e) => {
     if (suppressClick || !S.open) return;
     const sel = getSelection();
-    if (!sel.isCollapsed) { sel.removeAllRanges(); hideSelBar(); return; }
+    if (!sel.isCollapsed || !el.selBar.hidden) { clearSel(); return; }
     const a = e.target.closest('a[href]');
     if (a) { e.preventDefault(); followLink(a); return; }
     const mark = e.target.closest('mark.hl');
-    if (mark && !S.chromeOn) { editHighlight(mark.dataset.hl); return; }
+    if (mark && !S.chromeOn) { showSelBar(mark.dataset.hl); return; }
     // Touch: a tap only shows/hides the toolbars; swipes turn pages.
     // Mouse: clicking the outer edges still turns pages (there's no swipe on desktop).
     if (lastPointer === 'mouse' && !S.chromeOn) {

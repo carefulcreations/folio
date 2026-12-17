@@ -103,7 +103,6 @@
   </header>
 
   <footer class="r-bottom chrome" id="r-bottom">
-    <button class="pill" id="r-jumpback" hidden><svg class="ic"><use href="#i-undo"/></svg><span></span></button>
     <div class="r-chapter" id="r-chapter"></div>
     <input type="range" id="r-slider" min="0" max="1000" value="0" aria-label="Position in book">
     <div class="r-loc" id="r-loc"></div>
@@ -118,6 +117,9 @@
     <button class="icon-btn" data-sel="note" aria-label="Add note"><svg><use href="#i-note"/></svg></button>
     <button class="icon-btn" data-sel="copy" aria-label="Copy"><svg><use href="#i-copy"/></svg></button>
     <button class="icon-btn" data-sel="search" aria-label="Search for this"><svg><use href="#i-search"/></svg></button>
+    <button class="icon-btn" data-sel="remove" aria-label="Remove highlight" hidden><svg><use href="#i-trash"/></svg></button>
+    <span class="sep"></span>
+    <button class="icon-btn" data-sel="close" aria-label="Deselect"><svg><use href="#i-x"/></svg></button>
   </div>
 </section>
 
