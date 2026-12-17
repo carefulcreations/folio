@@ -318,3 +318,10 @@ mark.hl.active { outline: 2px solid var(--accent); outline-offset: 1px; }
 #r-tts-btn.active { color: var(--accent2); }
 .voice-item.on b::after { content: "  ✓"; color: var(--accent2); }
 .tts-on .r-viewport { bottom: calc(var(--safe-b) + 92px); }
+.voice-h { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 18px 4px 4px; }
+.voice-h:first-child { margin-top: 4px; }
+.voice-note { font-size: 13px; line-height: 1.45; color: var(--muted); margin: 0 4px 6px; }
+.voice-row { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.voice-row .pod-item { border-bottom: 0; flex: 1; min-width: 0; }
+.voice-act { flex: none; font-size: 13px; font-weight: 600; color: var(--accent); padding: 10px 6px 10px 12px; }
+.voice-act.dl { color: var(--accent2); pointer-events: none; }

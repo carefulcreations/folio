@@ -569,6 +569,90 @@ function chosenVoice() {
   return list.find((v) => v.voiceURI === settings.ttsVoice) || list[0] || null;
 }
 
+// Natural (AI) voice: settings.ttsVoice = 'ai:<voice id>'. Audio plays through an <audio> element,
+// which also gives lock-screen play/pause on phones.
+const naturalId = () => (settings.ttsVoice || '').startsWith('ai:') ? settings.ttsVoice.slice(3) : '';
+const NV = () => import('./natural-voice.js');
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=';
+let player = null;
+const ahead = new Map(); // `${ch}:${start}:${rate}` -> Promise<blob url>
+
+function getPlayer() {
+  if (!player) {
+    player = new Audio();
+    player.preload = 'auto';
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
+  }
+  return player;
+}
+/** Call inside a tap: phones only let audio start from a user gesture, once. */
+function unlockAudio() {
+  if (!naturalId()) return;
+  const a = getPlayer();
+  if (a.src) return;
+  a.src = SILENT;
+  a.play().catch(() => {});
+}
+function halt() {
+  if (ttsOk() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+  if (player) { player.onended = null; player.onerror = null; player.pause(); }
+}
+function synthFor(ch, sent) {
+  const id = naturalId();
+  const k = `${id}:${ch}:${sent.start}:${settings.ttsRate}`;
+  if (!ahead.has(k)) {
+    const p = NV().then((m) => m.synth(id, sent.text, settings.ttsRate));
+    p.catch(() => {});
+    ahead.set(k, p);
+    while (ahead.size > 8) {
+      const [oldK, oldP] = ahead.entries().next().value;
+      ahead.delete(oldK);
+      oldP.then((u) => setTimeout(() => URL.revokeObjectURL(u), 60000), () => {});
+    }
+  }
+  return ahead.get(k);
+}
+function mediaSession() {
+  const ms = navigator.mediaSession;
+  if (!ms) return;
+  try {
+    ms.metadata = new MediaMetadata({ title: S.book?.title || 'Folio', artist: S.book?.author || '', album: S.chapters?.[S.ch]?.title || '' });
+    ms.setActionHandler('play', () => ttsResume());
+    ms.setActionHandler('pause', () => ttsPause());
+    ms.setActionHandler('previoustrack', () => ttsSkip(-1));
+    ms.setActionHandler('nexttrack', () => ttsSkip(1));
+    ms.playbackState = T.playing ? 'playing' : 'paused';
+  } catch { /* partial support */ }
+}
+
+async function speakNatural(sent, token) {
+  let url;
+  try {
+    url = await synthFor(T.ch, sent);
+  } catch (e) {
+    if (token !== T.token) return;
+    console.warn('natural voice', e);
+    toast('The AI voice couldn’t start, so the device voice is reading instead');
+    settings.ttsVoice = '';
+    return ttsSpeak();
+  }
+  if (token !== T.token) return;
+  // Prepare the next two sentences while this one plays, so there are no gaps.
+  for (const n of [T.sents[T.i + 1], T.sents[T.i + 2]]) if (n) synthFor(T.ch, n);
+  const a = getPlayer();
+  a.onended = () => { if (token !== T.token) return; T.i++; ttsSpeak(); };
+  a.onerror = () => { if (token !== T.token) return; T.i++; setTimeout(ttsSpeak, 50); };
+  a.src = url;
+  a.playbackRate = 1;
+  mediaSession();
+  try {
+    await a.play();
+  } catch (e) {
+    if (token !== T.token) return;
+    if (e.name === 'NotAllowedError') { ttsPause(); toast('Tap play to start reading'); }
+  }
+}
+
 /** Sentences of the current chapter as DOM-text offsets, never crossing a paragraph/heading boundary. */
 function buildSentences() {
   const BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,figcaption,td,th,dt,dd,caption';
@@ -648,7 +732,8 @@ function ttsStartAt(off) {
 }
 
 async function ttsStart() {
-  if (!ttsOk()) { toast('Read aloud isn’t available in this browser'); return; }
+  if (!ttsOk() && !naturalId()) { toast('Read aloud isn’t available in this browser'); return; }
+  unlockAudio();
   T.on = true;
   ttsStartAt(pageStart(S.page));
   setChrome(false);
@@ -662,19 +747,22 @@ function ttsStop() {
   T.on = false;
   T.playing = false;
   T.token++;
-  if (ttsOk()) speechSynthesis.cancel();
+  halt();
   ttsMark(null);
   ttsUi();
+  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'none';
 }
 
 function ttsPause() {
   T.playing = false;
   T.token++;
-  speechSynthesis.cancel();
+  halt();
   ttsUi();
+  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused';
 }
 
 function ttsResume() {
+  unlockAudio();
   if (T.ch !== S.ch) ttsStartAt(pageStart(S.page));
   T.playing = true;
   ttsUi();
@@ -703,6 +791,8 @@ async function ttsSpeak() {
   const p = pageOfOffset(sent.start);
   if (p !== S.page) { T.turning = true; setPage(p); T.page = p; T.turning = false; }
   ttsMark(sent);
+  if (naturalId()) return speakNatural(sent, token);
+  if (player) player.pause();
   const u = new SpeechSynthesisUtterance(sent.text);
   const v = chosenVoice();
   if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
@@ -720,7 +810,7 @@ async function ttsSpeak() {
 
 function ttsSkip(d) {
   T.i = Math.max(0, Math.min(T.sents.length - 1, T.i + d));
-  if (T.playing) { speechSynthesis.cancel(); ttsSpeak(); }
+  if (T.playing) { halt(); ttsSpeak(); }
   else { ttsMark(T.sents[T.i]); const p = pageOfOffset(T.sents[T.i].start); if (p !== S.page) { T.turning = true; setPage(p); T.turning = false; } }
 }
 
@@ -728,34 +818,102 @@ function ttsSkip(d) {
 function ttsUserTurned() {
   if (!T.on || T.turning) return;
   T.token++;
-  speechSynthesis.cancel();
+  halt();
   ttsStartAt(pageStart(S.page));
   if (T.playing) ttsSpeak(); else ttsMark(null);
 }
 
-function openVoices() {
+function previewSystem(v) {
+  const u = new SpeechSynthesisUtterance('This is how I will read your book.');
+  u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
+  halt();
+  speechSynthesis.speak(u);
+}
+
+async function previewNatural(id) {
+  const a = getPlayer();
+  try {
+    const url = await (await NV()).synth(id, 'This is how I will read your book.', settings.ttsRate);
+    if (T.playing) return;
+    a.onended = null;
+    a.src = url;
+    await a.play();
+  } catch (e) { toast(e.message || 'Couldn’t play the voice'); }
+}
+
+const dl = { id: '', pct: 0, ctrl: null }; // voice download in progress (survives closing the sheet)
+
+async function openVoices() {
   const tip = $('#voice-tip');
+  const nv = await NV();
+  let have = await nv.installed().catch(() => []);
   const render = () => {
     const list = voices();
-    const cur = chosenVoice();
-    tip.textContent = isIOS()
-      ? 'For the most natural sound, download an Enhanced or Premium voice: iPhone Settings → Accessibility → Spoken Content → Voices → English. Then pick it here.'
-      : 'These are the voices built into your device. Voices marked Natural, Enhanced or Google usually sound best. You can add more in your phone’s text-to-speech settings.';
-    $('#voice-list').replaceChildren(...(list.length ? list.slice(0, 60).map((v) => h('button', {
-      class: 'pod-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
-      onclick: () => {
-        settings.ttsVoice = v.voiceURI;
-        render();
-        const u = new SpeechSynthesisUtterance('This is how I will read your book.');
-        u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
-        if (T.playing) ttsPause();
-        speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-      },
-    }, h('b', {}, v.name.replace(/\s*\(.*?\)\s*$/, '')), h('small', {}, [v.lang, voiceScore(v) >= 35 ? 'high quality' : '', v.localService ? '' : 'needs internet'].filter(Boolean).join(' · ')))) : [h('p', { class: 'pod-status' }, 'No voices found on this device.')]));
+    const ai = naturalId();
+    const cur = ai ? null : chosenVoice();
+    tip.hidden = true;
+    const rows = [];
+    if (nv.naturalSupported()) {
+      rows.push(h('h3', { class: 'voice-h' }, 'Natural AI voices'));
+      rows.push(h('p', { class: 'voice-note' }, have.length
+        ? 'Made on your phone, so they work offline and nothing you read leaves it. Older phones may pause briefly between sentences.'
+        : `Much more natural than the built-in voices. Download one once (about ${63 + nv.ENGINE_MB} MB, best on Wi-Fi); after that it works offline, and nothing you read leaves your phone.`));
+      for (const v of nv.NATURAL) {
+        const isHave = have.includes(v.id);
+        const busy = dl.id === v.id;
+        const sub = busy ? `Downloading… ${Math.round(dl.pct * 100)}%` : isHave ? v.desc : `${v.desc} · ${v.mb + (have.length ? 0 : nv.ENGINE_MB)} MB`;
+        rows.push(h('div', { class: 'voice-row' },
+          h('button', {
+            class: 'pod-item voice-item' + (ai === v.id ? ' on' : ''),
+            disabled: !isHave && (busy || !!dl.id),
+            onclick: async () => {
+              if (isHave) {
+                unlockAudio();
+                settings.ttsVoice = 'ai:' + v.id;
+                if (T.playing) ttsPause();
+                render();
+                previewNatural(v.id);
+                return;
+              }
+              dl.id = v.id; dl.pct = 0; dl.ctrl = new AbortController();
+              render();
+              try {
+                await nv.download(v.id, (p) => { dl.pct = p; if (sheetOpen('sheet-voice')) render(); }, dl.ctrl.signal);
+                have = await nv.installed();
+                settings.ttsVoice = 'ai:' + v.id;
+                toast(`${v.name} is ready`);
+              } catch (e) {
+                if (e.name !== 'AbortError') toast(navigator.onLine === false ? 'You’re offline. Try again on Wi-Fi.' : 'The download didn’t finish. Try again.');
+              }
+              dl.id = '';
+              if (sheetOpen('sheet-voice')) render();
+            },
+          }, h('b', {}, v.name), h('small', {}, sub)),
+          busy ? h('button', { class: 'voice-act', onclick: () => dl.ctrl?.abort() }, 'Cancel')
+            : isHave ? h('button', { class: 'voice-act', 'aria-label': `Remove ${v.name}`, onclick: async () => {
+              if (!(await confirmDialog(`Remove ${v.name}?`, 'This frees up space. You can download it again any time.', 'Remove', { danger: true }))) return;
+              await nv.remove(v.id);
+              have = await nv.installed();
+              if (naturalId() === v.id) settings.ttsVoice = '';
+              render();
+            } }, 'Remove')
+            : h('span', { class: 'voice-act dl' }, 'Get')));
+      }
+      rows.push(h('h3', { class: 'voice-h' }, 'Device voices'));
+    }
+    rows.push(h('p', { class: 'voice-note' }, isIOS()
+      ? 'For better device voices, download an Enhanced or Premium voice: iPhone Settings → Accessibility → Spoken Content → Voices → English.'
+      : 'Built into your device. Voices marked Natural, Enhanced or Google usually sound best.'));
+    if (list.length) {
+      for (const v of list.slice(0, 60)) rows.push(h('button', {
+        class: 'pod-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
+        onclick: () => { settings.ttsVoice = v.voiceURI; if (T.playing) ttsPause(); render(); previewSystem(v); },
+      }, h('b', {}, v.name.replace(/\s*\(.*?\)\s*$/, '')), h('small', {}, [v.lang, voiceScore(v) >= 35 ? 'high quality' : '', v.localService ? '' : 'needs internet'].filter(Boolean).join(' · '))));
+    } else rows.push(h('p', { class: 'pod-status' }, 'No device voices found.'));
+    $('#voice-list').replaceChildren(...rows);
   };
   render();
-  speechSynthesis.onvoiceschanged = render;
+  if (ttsOk()) speechSynthesis.onvoiceschanged = render;
   openSheet('sheet-voice');
 }
 
@@ -959,7 +1117,7 @@ export function initReader() {
     if (act === 'rate') {
       settings.ttsRate = RATES[(RATES.indexOf(settings.ttsRate) + 1) % RATES.length] || 1;
       ttsUi();
-      if (T.playing) { speechSynthesis.cancel(); ttsSpeak(); }
+      if (T.playing) { halt(); ttsSpeak(); }
     }
   });
   if (ttsOk()) speechSynthesis.getVoices(); // starts loading the voice list
