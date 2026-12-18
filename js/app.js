@@ -75,8 +75,9 @@ function progressBar(pct, slim = false) {
 // Every book gets a typeset cover in the app's palette (no shrunken page scans),
 // so the shelf looks like one set. The style is picked from the title's hash.
 function cover(b, cls = 'cover') {
-  const style = Math.floor(((b.hue ?? 30) % 360) / 90); // 0..3
-  return h('span', { class: `${cls} gen cv-${style}` },
+  const hue = ((b.hue ?? 30) % 360 + 360) % 360;
+  const style = Math.floor(hue / 90); // 0..3
+  return h('span', { class: `${cls} gen cv-${style} cx-${Math.floor(hue / 45)}`, 'data-kind': (b.kind || '').toUpperCase() },
     h('span', { class: 'gen-title' }, b.title),
     h('span', { class: 'gen-rule' }),
     b.author ? h('span', { class: 'gen-author' }, b.author) : null);

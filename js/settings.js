@@ -8,6 +8,8 @@ export const THEMES = [
   { id: 'eink', name: 'E-ink', bg: '#e9e9e6', fg: '#111111' },
   { id: 'night', name: 'Night', bg: '#1d1b19', fg: '#d8cfc2' },
   { id: 'black', name: 'Black', bg: '#000000', fg: '#b9b2a8' },
+  { id: 'parchment', name: 'Parchment', bg: '#ead9b4', fg: '#3a2a18', font: 'garamond' },
+  { id: 'glass', name: 'Glass', bg: '#050813', fg: '#67e8f9', font: 'plex' },
 ];
 
 export const FONTS = [
@@ -15,6 +17,8 @@ export const FONTS = [
   { id: 'book', name: 'Book', label: 'Book', stack: '"Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", "Noto Serif", Georgia, serif' },
   { id: 'sans', name: 'Sans', label: 'Sans', stack: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
   { id: 'open', name: 'Open', label: 'Open', stack: 'Verdana, Tahoma, "DejaVu Sans", "Noto Sans", sans-serif' },
+  { id: 'garamond', name: 'Garamond', label: 'Garamond', stack: '"EB Garamond", Garamond, "Palatino Linotype", Georgia, serif' },
+  { id: 'plex', name: 'Plex', label: 'Plex', stack: '"Plex Sans", "IBM Plex Sans", system-ui, "Segoe UI", sans-serif' },
 ];
 
 const DEFAULTS = {

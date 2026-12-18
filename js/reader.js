@@ -548,14 +548,24 @@ const RATES = [0.8, 1, 1.15, 1.3, 1.5, 1.75, 2];
 const ttsOk = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
 function englishish(v) { return /^en(-|_|$)/i.test(v.lang); }
+const NOVELTY = /\b(?:compact|eloquence|novelty|whisper|bad news|good news|bahh|bells|boing|bubbles|cellos|jester|organ|trinoids|wobble|zarvox|albert|fred|junior|ralph|kathy|superstar|grandpa|grandma|rocko|sandy|shelley|reed|flo|eddy)\b/i;
+function voiceTier(v) {
+  const id = v.name + ' ' + v.voiceURI;
+  if (/premium/i.test(id)) return 'Premium';
+  if (/enhanced/i.test(id)) return 'Enhanced';
+  if (/natural|neural|wavenet/i.test(id)) return 'Natural';
+  return '';
+}
 function voiceScore(v) {
   let s = 0;
-  if (/premium/i.test(v.name)) s += 50;
-  if (/enhanced|natural|neural|wavenet|online/i.test(v.name)) s += 40;
+  const tier = voiceTier(v);
+  if (tier === 'Premium') s += 50;
+  else if (tier) s += 40;
+  else if (/online/i.test(v.name)) s += 30;
   if (/siri/i.test(v.name)) s += 35;
   if (/google/i.test(v.name)) s += 20;
   if (/samantha|ava|zoe|evan|nathan|allison|tom|karen|daniel|serena|moira/i.test(v.name)) s += 10;
-  if (/compact|eloquence|novelty|whisper|bad news|bells|boing|bubbles|cellos|jester|organ|trinoids|zarvox|albert|fred|junior|ralph|kathy|superstar|grandpa|grandma|rocko|sandy|shelley|reed|flo|eddy/i.test(v.name)) s -= 60;
+  if (NOVELTY.test(v.name + ' ' + v.voiceURI) && !tier) s -= 60;
   if (/^en-(US|GB)/i.test(v.lang)) s += 5;
   if (v.localService) s += 2;
   return s;
@@ -793,26 +803,35 @@ function ttsUserTurned() {
 }
 
 function openVoices() {
+  let showAll = false;
   const render = () => {
-    const list = voices();
+    const all = voices();
     const cur = chosenVoice();
+    const good = all.filter((v) => voiceScore(v) >= 0);
+    const list = showAll || !good.length ? all : good;
     const rows = [h('p', { class: 'voice-note' }, isIOS()
-      ? 'For the most natural sound, download an Enhanced or Premium voice: iPhone Settings → Accessibility → Spoken Content → Voices → English. Then pick it here.'
-      : 'These are the voices built into your device. Voices marked Natural, Enhanced or Google usually sound best.')];
+      ? 'Want a more natural voice? On your iPhone open Settings and type “Voices” in the search bar (it lives under Accessibility → Spoken Content, called Read & Speak on newer iOS). Tap Voices → English, pick a voice such as Ava or Zoe, and download its Premium or Enhanced version. Then close Folio fully and open it again so the new voice shows up here.'
+      : 'These are the voices built into your device. Voices marked Premium, Enhanced or Natural usually sound best.')];
     if (list.length) {
-      for (const v of list.slice(0, 60)) rows.push(h('button', {
-        class: 'list-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
-        onclick: () => {
-          settings.ttsVoice = v.voiceURI;
-          if (T.playing) ttsPause();
-          if (T.on) ttsStartAt(T.sents[T.pos]?.start ?? pageStart(S.page)); // online voices use shorter chunks
-          render();
-          const u = new SpeechSynthesisUtterance('This is how I will read your book.');
-          u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
-          halt();
-          speechSynthesis.speak(u);
-        },
-      }, h('b', {}, v.name.replace(/\s*\(.*?\)\s*$/, '')), h('small', {}, [v.lang, voiceScore(v) >= 35 ? 'high quality' : '', v.localService ? '' : 'needs internet'].filter(Boolean).join(' · '))));
+      for (const v of list.slice(0, 80)) {
+        const tier = voiceTier(v);
+        rows.push(h('button', {
+          class: 'list-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
+          onclick: () => {
+            settings.ttsVoice = v.voiceURI;
+            if (T.playing) ttsPause();
+            if (T.on) ttsStartAt(T.sents[T.pos]?.start ?? pageStart(S.page)); // online voices use shorter chunks
+            render();
+            const u = new SpeechSynthesisUtterance('This is how I will read your book.');
+            u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
+            halt();
+            speechSynthesis.speak(u);
+          },
+        }, h('b', {}, v.name.replace(/\s*\((?:premium|enhanced)\)\s*$/i, '')), h('small', {}, [tier, v.lang, v.localService ? '' : 'needs internet'].filter(Boolean).join(' · '))));
+      }
+      if (!showAll && good.length && good.length < all.length) rows.push(h('button', {
+        class: 'list-item voice-more', onclick: () => { showAll = true; render(); },
+      }, h('small', {}, `Show ${all.length - good.length} novelty and basic voices`)));
     } else rows.push(h('p', { class: 'list-status' }, 'No voices found on this device.'));
     $('#voice-list').replaceChildren(...rows);
   };
@@ -942,13 +961,13 @@ function renderAa() {
   seg($('#aa-margin'), [['narrow', 'Narrow'], ['normal', 'Normal'], ['wide', 'Wide']], 'margin');
   seg($('#aa-align'), [['justify', 'Justified'], ['left', 'Left']], 'align');
   seg($('#aa-anim'), [['slide', 'Slide'], ['none', 'Instant']], 'anim');
-  themeSwatches($('#aa-themes'), restyle);
+  themeSwatches($('#aa-themes'), () => { renderAa(); restyle(); });
   $('#aa-wake').checked = !!settings.wake;
 }
 
 export function themeSwatches(container, after) {
   container.replaceChildren(...THEMES.map((t) => {
-    const b = h('button', { class: 'theme-sw' + (settings.theme === t.id ? ' on' : ''), 'aria-label': `${t.name} theme`, 'aria-pressed': String(settings.theme === t.id), onclick: () => { settings.theme = t.id; applyTheme(); themeSwatches(container, after); after?.(); } },
+    const b = h('button', { class: 'theme-sw' + (settings.theme === t.id ? ' on' : ''), 'aria-label': `${t.name} theme`, 'aria-pressed': String(settings.theme === t.id), onclick: () => { if (t.font && settings.theme !== t.id) settings.font = t.font; settings.theme = t.id; applyTheme(); themeSwatches(container, after); after?.(); } },
       h('span', { class: 'sw-chip' }, 'Aa'), h('small', {}, t.name));
     b.querySelector('.sw-chip').style.background = t.bg;
     b.querySelector('.sw-chip').style.color = t.fg;
