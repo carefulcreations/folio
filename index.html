@@ -2,7 +2,7 @@
 <html lang="en" data-theme="paper">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'self' blob: data:; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none'; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f2e7">
@@ -21,7 +21,6 @@
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
-  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8"/></symbol>
   <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
@@ -155,7 +154,6 @@
     <button class="add-tile" data-action="paste"><svg><use href="#i-clip"/></svg><b>Paste text</b><small>Anything you copied</small></button>
     <button class="add-tile" data-action="pick-images"><svg><use href="#i-image"/></svg><b>Photos of pages</b><small>Reads the text (OCR)</small></button>
     <button class="add-tile" data-action="camera"><svg><use href="#i-camera"/></svg><b>Take a photo</b><small>Scan a page now</small></button>
-    <button class="add-tile wide" data-action="podcast"><svg><use href="#i-mic"/></svg><b>Podcast transcript</b><small>Apple Podcasts link, RSS feed, or show name</small></button>
   </div>
   <p class="fine"><svg class="ic"><use href="#i-lock"/></svg> Files are read and converted on your phone. Nothing is uploaded.</p>
 </div>
@@ -169,19 +167,6 @@
     <button class="btn" id="paste-clip"><svg class="ic"><use href="#i-clip"/></svg> From clipboard</button>
     <button class="btn primary" id="paste-go">Make book</button>
   </div>
-</div>
-
-<div class="sheet tall" id="sheet-podcast" role="dialog" aria-modal="true" aria-labelledby="pod-title" hidden>
-  <div class="grab"></div>
-  <h2 id="pod-title">Podcast transcript</h2>
-  <form class="url-row" id="pod-form">
-    <label for="pod-input" class="sr-only">Podcast link or name</label>
-    <span class="url-ic"><svg class="ic"><use href="#i-mic"/></svg></span>
-    <input id="pod-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="Apple Podcasts link, RSS feed, or show name">
-    <button class="btn primary" type="submit">Find</button>
-  </form>
-  <p class="pod-status" id="pod-status">In Apple Podcasts, tap ••• on an episode, choose Share → Copy Link, and paste it here. Works when the show publishes a transcript in its feed.</p>
-  <div class="pod-list" id="pod-list"></div>
 </div>
 
 <div class="sheet" id="sheet-progress" role="dialog" aria-modal="true" aria-labelledby="prog-title" hidden>
@@ -291,8 +276,7 @@
 <div class="sheet tall" id="sheet-voice" role="dialog" aria-modal="true" aria-labelledby="voice-title" hidden>
   <div class="grab"></div>
   <h2 id="voice-title">Reading voice</h2>
-  <p class="pod-status" id="voice-tip"></p>
-  <div class="pod-list" id="voice-list"></div>
+  <div class="list-col" id="voice-list"></div>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

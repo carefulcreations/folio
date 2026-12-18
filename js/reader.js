@@ -538,11 +538,12 @@ async function editHighlight(id) {
 }
 
 // ------------------------------------------------------------------ read aloud
-// Uses the phone's own text-to-speech voices (works offline, nothing leaves the device).
-// Speaks one sentence at a time so it can highlight the sentence, follow along page by page,
-// and survive platform quirks with long utterances.
+// Uses the device's own voices (works offline, nothing leaves the device).
+// Speaks a whole paragraph per utterance so the voice keeps its natural rhythm across sentences,
+// quotes and asides. The voice reports which word it is on, which drives the sentence highlight
+// and page turns.
 
-const T = { on: false, playing: false, sents: [], i: 0, ch: -1, token: 0, turning: false, page: -1 };
+const T = { on: false, playing: false, sents: [], units: [], pos: 0, ch: -1, token: 0, turning: false, page: -1 };
 const RATES = [0.8, 1, 1.15, 1.3, 1.5, 1.75, 2];
 const ttsOk = () => 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
@@ -569,91 +570,10 @@ function chosenVoice() {
   return list.find((v) => v.voiceURI === settings.ttsVoice) || list[0] || null;
 }
 
-// Natural (AI) voice: settings.ttsVoice = 'ai:<voice id>'. Audio plays through an <audio> element,
-// which also gives lock-screen play/pause on phones.
-const naturalId = () => (settings.ttsVoice || '').startsWith('ai:') ? settings.ttsVoice.slice(3) : '';
-const NV = () => import('./natural-voice.js');
-const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YQAAAAA=';
-let player = null;
-const ahead = new Map(); // `${ch}:${start}:${rate}` -> Promise<blob url>
-
-function getPlayer() {
-  if (!player) {
-    player = new Audio();
-    player.preload = 'auto';
-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older Safari */ }
-  }
-  return player;
-}
-/** Call inside a tap: phones only let audio start from a user gesture, once. */
-function unlockAudio() {
-  if (!naturalId()) return;
-  const a = getPlayer();
-  if (a.src) return;
-  a.src = SILENT;
-  a.play().catch(() => {});
-}
-function halt() {
-  if (ttsOk() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
-  if (player) { player.onended = null; player.onerror = null; player.pause(); }
-}
-function synthFor(ch, sent) {
-  const id = naturalId();
-  const k = `${id}:${ch}:${sent.start}:${settings.ttsRate}`;
-  if (!ahead.has(k)) {
-    const p = NV().then((m) => m.synth(id, sent.text, settings.ttsRate));
-    p.catch(() => {});
-    ahead.set(k, p);
-    while (ahead.size > 8) {
-      const [oldK, oldP] = ahead.entries().next().value;
-      ahead.delete(oldK);
-      oldP.then((u) => setTimeout(() => URL.revokeObjectURL(u), 60000), () => {});
-    }
-  }
-  return ahead.get(k);
-}
-function mediaSession() {
-  const ms = navigator.mediaSession;
-  if (!ms) return;
-  try {
-    ms.metadata = new MediaMetadata({ title: S.book?.title || 'Folio', artist: S.book?.author || '', album: S.chapters?.[S.ch]?.title || '' });
-    ms.setActionHandler('play', () => ttsResume());
-    ms.setActionHandler('pause', () => ttsPause());
-    ms.setActionHandler('previoustrack', () => ttsSkip(-1));
-    ms.setActionHandler('nexttrack', () => ttsSkip(1));
-    ms.playbackState = T.playing ? 'playing' : 'paused';
-  } catch { /* partial support */ }
-}
-
-async function speakNatural(sent, token) {
-  let url;
-  try {
-    url = await synthFor(T.ch, sent);
-  } catch (e) {
-    if (token !== T.token) return;
-    console.warn('natural voice', e);
-    toast('The AI voice couldn’t start, so the device voice is reading instead');
-    settings.ttsVoice = '';
-    return ttsSpeak();
-  }
-  if (token !== T.token) return;
-  // Prepare the next two sentences while this one plays, so there are no gaps.
-  for (const n of [T.sents[T.i + 1], T.sents[T.i + 2]]) if (n) synthFor(T.ch, n);
-  const a = getPlayer();
-  a.onended = () => { if (token !== T.token) return; T.i++; ttsSpeak(); };
-  a.onerror = () => { if (token !== T.token) return; T.i++; setTimeout(ttsSpeak, 50); };
-  a.src = url;
-  a.playbackRate = 1;
-  mediaSession();
-  try {
-    await a.play();
-  } catch (e) {
-    if (token !== T.token) return;
-    if (e.name === 'NotAllowedError') { ttsPause(); toast('Tap play to start reading'); }
-  }
-}
-
-/** Sentences of the current chapter as DOM-text offsets, never crossing a paragraph/heading boundary. */
+/**
+ * Sentences of the current chapter (DOM-text offsets) grouped into units: one paragraph each,
+ * or a few sentences for online voices, which tend to cut off long utterances.
+ */
 function buildSentences() {
   const BLOCK = 'p,h1,h2,h3,h4,h5,h6,li,blockquote,pre,figcaption,td,th,dt,dd,caption';
   const runs = [];
@@ -665,31 +585,47 @@ function buildSentences() {
   });
   const full = S.nodes.map((n) => n.data).join('');
   const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('en', { granularity: 'sentence' }) : null;
-  const out = [];
-  const push = (a, b) => {
-    const raw = full.slice(a, b);
-    const lead = raw.length - raw.trimStart().length;
-    const text = raw.trim();
-    if (!/[\p{L}\p{N}]/u.test(text)) return;
-    a += lead; b = a + text.length;
-    // Very long sentences: break at a comma/semicolon so highlighting and pausing stay responsive.
-    let from = a;
-    while (b - from > 260) {
-      const chunk = full.slice(from, from + 260);
-      const cut = Math.max(chunk.lastIndexOf(', '), chunk.lastIndexOf('; '), chunk.lastIndexOf(' — '), chunk.lastIndexOf(': '));
-      const at = cut > 80 ? cut + 1 : chunk.lastIndexOf(' ') > 80 ? chunk.lastIndexOf(' ') : 260;
-      out.push({ start: from, end: from + at });
-      from += at;
-      while (from < b && /\s/.test(full[from])) from++;
-    }
-    if (b > from) out.push({ start: from, end: b });
-  };
+  const v = chosenVoice();
+  const maxUnit = v && !v.localService ? 280 : 1500;
+  const sents = [], units = [];
   for (const r of runs) {
     const text = full.slice(r.start, r.end);
-    if (seg) for (const x of seg.segment(text)) push(r.start + x.index, r.start + x.index + x.segment.length);
-    else for (const m of text.matchAll(/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g)) push(r.start + m.index, r.start + m.index + m[0].length);
+    const parts = seg ? [...seg.segment(text)].map((x) => [x.index, x.index + x.segment.length])
+      : [...text.matchAll(/[^.!?…]+(?:[.!?…]+["”’)\]]*|$)\s*/g)].map((m) => [m.index, m.index + m[0].length]);
+    let unit = null;
+    for (let [a, b] of parts) {
+      const raw = text.slice(a, b);
+      a += raw.length - raw.trimStart().length;
+      b = r.start + a + raw.trim().length;
+      a += r.start;
+      if (!/[\p{L}\p{N}]/u.test(full.slice(a, b))) continue;
+      if (!unit || b - unit.start > maxUnit) { unit = { start: a, end: b }; units.push(unit); }
+      unit.end = b;
+      sents.push({ start: a, end: b, u: units.length - 1 });
+    }
   }
-  return out.map((x) => ({ ...x, text: full.slice(x.start, x.end).replace(/\s+/g, ' ') }));
+  T.full = full;
+  return { sents, units };
+}
+
+// Things that read badly aloud: reference marks like [12] or [3, 7–9], and web addresses.
+const SKIP = /\[\s*(?:\d+(?:\s*[-–,]\s*\d+)*|[a-z]|citation needed|note \d+)\s*\]|\bhttps?:\/\/\S+|\bwww\.\S+\.\S+/gi;
+
+/** Text to speak for [start, end), plus a map from each spoken character back to its DOM offset. */
+function speakable(start, end) {
+  const src = T.full.slice(start, end);
+  const drop = new Uint8Array(src.length);
+  for (const m of src.matchAll(SKIP)) drop.fill(1, m.index, m.index + m[0].length);
+  let text = '';
+  const map = [];
+  for (let i = 0; i < src.length; i++) {
+    if (drop[i]) continue;
+    const c = /\s/.test(src[i]) ? ' ' : src[i];
+    if (c === ' ' && (text.endsWith(' ') || !text)) continue;
+    text += c;
+    map.push(start + i);
+  }
+  return { text: text.replace(/ ([.,;:!?)])/g, '$1'), map };
 }
 
 function domRange(start, end) {
@@ -703,6 +639,14 @@ function ttsMark(sent) {
   if (!window.CSS?.highlights || typeof Highlight === 'undefined') return;
   if (!sent) { CSS.highlights.delete('tts'); return; }
   try { CSS.highlights.set('tts', new Highlight(domRange(sent.start, sent.end))); } catch { /* stale nodes */ }
+}
+/** Highlight sentence i and turn to its page. */
+function showSentence(i) {
+  const sent = T.sents[i];
+  if (!sent) return;
+  ttsMark(sent);
+  const p = pageOfOffset(sent.start);
+  if (p !== S.page) { T.turning = true; setPage(p); T.page = p; T.turning = false; }
 }
 
 function ttsUi() {
@@ -722,18 +666,21 @@ function ttsUi() {
 }
 
 function ttsStartAt(off) {
-  T.sents = buildSentences();
+  Object.assign(T, buildSentences());
   T.ch = S.ch;
-  // First sentence that starts on this page (a sentence running in from the previous page is skipped,
+  // First sentence that starts on this page (one running in from the previous page is skipped,
   // so following along never flips back a page).
   let i = T.sents.findIndex((x) => x.start >= off);
   if (i < 0) i = T.sents.findIndex((x) => x.end > off);
-  T.i = Math.max(0, i);
+  T.pos = Math.max(0, i);
 }
 
-async function ttsStart() {
-  if (!ttsOk() && !naturalId()) { toast('Read aloud isn’t available in this browser'); return; }
-  unlockAudio();
+function halt() {
+  if (ttsOk() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+}
+
+function ttsStart() {
+  if (!ttsOk()) { toast('Read aloud isn’t available in this browser'); return; }
   T.on = true;
   ttsStartAt(pageStart(S.page));
   setChrome(false);
@@ -750,7 +697,6 @@ function ttsStop() {
   halt();
   ttsMark(null);
   ttsUi();
-  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'none';
 }
 
 function ttsPause() {
@@ -758,11 +704,9 @@ function ttsPause() {
   T.token++;
   halt();
   ttsUi();
-  if (navigator.mediaSession) navigator.mediaSession.playbackState = 'paused';
 }
 
 function ttsResume() {
-  unlockAudio();
   if (T.ch !== S.ch) ttsStartAt(pageStart(S.page));
   T.playing = true;
   ttsUi();
@@ -773,7 +717,7 @@ async function ttsSpeak() {
   if (!T.on || !T.playing) return;
   const token = ++T.token;
   if (T.ch !== S.ch) ttsStartAt(pageStart(S.page));
-  if (T.i >= T.sents.length) {
+  if (T.pos >= T.sents.length) {
     // End of chapter: carry on into the next one.
     if (S.ch < S.chapters.length - 1) {
       T.turning = true;
@@ -786,32 +730,57 @@ async function ttsSpeak() {
     toast('You’ve reached the end');
     return ttsStop();
   }
-  const sent = T.sents[T.i];
-  // Follow along: turn to the page this sentence starts on.
-  const p = pageOfOffset(sent.start);
-  if (p !== S.page) { T.turning = true; setPage(p); T.page = p; T.turning = false; }
-  ttsMark(sent);
-  if (naturalId()) return speakNatural(sent, token);
-  if (player) player.pause();
-  const u = new SpeechSynthesisUtterance(sent.text);
+  // Speak from the current sentence to the end of its paragraph in one go.
+  const first = T.sents[T.pos];
+  const { text, map } = speakable(first.start, T.units[first.u].end);
+  let last = T.pos;
+  while (last + 1 < T.sents.length && T.sents[last + 1].u === first.u) last++;
+  showSentence(T.pos);
+  const advanceTo = (off) => {
+    let k = T.pos;
+    while (k < last && T.sents[k + 1].start <= off) k++;
+    if (k !== T.pos) { T.pos = k; showSentence(k); }
+  };
+  const u = new SpeechSynthesisUtterance(text);
   const v = chosenVoice();
   if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'en-US';
   u.rate = settings.ttsRate;
-  u.onend = () => { if (token !== T.token) return; T.i++; ttsSpeak(); };
+  // Word positions from the voice move the highlight. Some voices never report them:
+  // then estimate from elapsed time so pages still turn.
+  let reported = false, began = 0;
+  const est = setInterval(() => {
+    if (token !== T.token || reported) { clearInterval(est); return; }
+    if (!began) return;
+    const secs = (Date.now() - began) / 1000;
+    if (secs > 2.5) advanceTo(map[Math.min(map.length - 1, Math.floor(secs * 14 * settings.ttsRate))]);
+  }, 400);
+  u.onstart = () => { began = Date.now(); };
+  u.onboundary = (e) => {
+    if (token !== T.token || e.charIndex == null) return;
+    reported = true;
+    advanceTo(map[Math.min(map.length - 1, e.charIndex)]);
+  };
+  u.onend = () => {
+    clearInterval(est);
+    if (token !== T.token) return;
+    T.pos = last + 1;
+    ttsSpeak();
+  };
   u.onerror = (e) => {
+    clearInterval(est);
     if (token !== T.token || e.error === 'interrupted' || e.error === 'canceled') return;
     if (e.error === 'not-allowed') { ttsPause(); toast('Tap play to start reading'); return; }
-    T.i++;
+    T.pos = last + 1;
     setTimeout(ttsSpeak, 50);
   };
-  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  halt();
   speechSynthesis.speak(u);
 }
 
 function ttsSkip(d) {
-  T.i = Math.max(0, Math.min(T.sents.length - 1, T.i + d));
+  T.pos = Math.max(0, Math.min(T.sents.length - 1, T.pos + d));
   if (T.playing) { halt(); ttsSpeak(); }
-  else { ttsMark(T.sents[T.i]); const p = pageOfOffset(T.sents[T.i].start); if (p !== S.page) { T.turning = true; setPage(p); T.turning = false; } }
+  else showSentence(T.pos);
 }
 
 /** The reader turned the page by hand while listening: continue from the top of that page. */
@@ -823,97 +792,32 @@ function ttsUserTurned() {
   if (T.playing) ttsSpeak(); else ttsMark(null);
 }
 
-function previewSystem(v) {
-  const u = new SpeechSynthesisUtterance('This is how I will read your book.');
-  u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
-  halt();
-  speechSynthesis.speak(u);
-}
-
-async function previewNatural(id) {
-  const a = getPlayer();
-  try {
-    const url = await (await NV()).synth(id, 'This is how I will read your book.', settings.ttsRate);
-    if (T.playing) return;
-    a.onended = null;
-    a.src = url;
-    await a.play();
-  } catch (e) { toast(e.message || 'Couldn’t play the voice'); }
-}
-
-const dl = { id: '', pct: 0, ctrl: null }; // voice download in progress (survives closing the sheet)
-
-async function openVoices() {
-  const tip = $('#voice-tip');
-  const nv = await NV();
-  let have = await nv.installed().catch(() => []);
+function openVoices() {
   const render = () => {
     const list = voices();
-    const ai = naturalId();
-    const cur = ai ? null : chosenVoice();
-    tip.hidden = true;
-    const rows = [];
-    if (nv.naturalSupported()) {
-      rows.push(h('h3', { class: 'voice-h' }, 'Natural AI voices'));
-      rows.push(h('p', { class: 'voice-note' }, have.length
-        ? 'Made on your phone, so they work offline and nothing you read leaves it. Older phones may pause briefly between sentences.'
-        : `Much more natural than the built-in voices. Download one once (about ${63 + nv.ENGINE_MB} MB, best on Wi-Fi); after that it works offline, and nothing you read leaves your phone.`));
-      for (const v of nv.NATURAL) {
-        const isHave = have.includes(v.id);
-        const busy = dl.id === v.id;
-        const sub = busy ? `Downloading… ${Math.round(dl.pct * 100)}%` : isHave ? v.desc : `${v.desc} · ${v.mb + (have.length ? 0 : nv.ENGINE_MB)} MB`;
-        rows.push(h('div', { class: 'voice-row' },
-          h('button', {
-            class: 'pod-item voice-item' + (ai === v.id ? ' on' : ''),
-            disabled: !isHave && (busy || !!dl.id),
-            onclick: async () => {
-              if (isHave) {
-                unlockAudio();
-                settings.ttsVoice = 'ai:' + v.id;
-                if (T.playing) ttsPause();
-                render();
-                previewNatural(v.id);
-                return;
-              }
-              dl.id = v.id; dl.pct = 0; dl.ctrl = new AbortController();
-              render();
-              try {
-                await nv.download(v.id, (p) => { dl.pct = p; if (sheetOpen('sheet-voice')) render(); }, dl.ctrl.signal);
-                have = await nv.installed();
-                settings.ttsVoice = 'ai:' + v.id;
-                toast(`${v.name} is ready`);
-              } catch (e) {
-                if (e.name !== 'AbortError') toast(navigator.onLine === false ? 'You’re offline. Try again on Wi-Fi.' : 'The download didn’t finish. Try again.');
-              }
-              dl.id = '';
-              if (sheetOpen('sheet-voice')) render();
-            },
-          }, h('b', {}, v.name), h('small', {}, sub)),
-          busy ? h('button', { class: 'voice-act', onclick: () => dl.ctrl?.abort() }, 'Cancel')
-            : isHave ? h('button', { class: 'voice-act', 'aria-label': `Remove ${v.name}`, onclick: async () => {
-              if (!(await confirmDialog(`Remove ${v.name}?`, 'This frees up space. You can download it again any time.', 'Remove', { danger: true }))) return;
-              await nv.remove(v.id);
-              have = await nv.installed();
-              if (naturalId() === v.id) settings.ttsVoice = '';
-              render();
-            } }, 'Remove')
-            : h('span', { class: 'voice-act dl' }, 'Get')));
-      }
-      rows.push(h('h3', { class: 'voice-h' }, 'Device voices'));
-    }
-    rows.push(h('p', { class: 'voice-note' }, isIOS()
-      ? 'For better device voices, download an Enhanced or Premium voice: iPhone Settings → Accessibility → Spoken Content → Voices → English.'
-      : 'Built into your device. Voices marked Natural, Enhanced or Google usually sound best.'));
+    const cur = chosenVoice();
+    const rows = [h('p', { class: 'voice-note' }, isIOS()
+      ? 'For the most natural sound, download an Enhanced or Premium voice: iPhone Settings → Accessibility → Spoken Content → Voices → English. Then pick it here.'
+      : 'These are the voices built into your device. Voices marked Natural, Enhanced or Google usually sound best.')];
     if (list.length) {
       for (const v of list.slice(0, 60)) rows.push(h('button', {
-        class: 'pod-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
-        onclick: () => { settings.ttsVoice = v.voiceURI; if (T.playing) ttsPause(); render(); previewSystem(v); },
+        class: 'list-item voice-item' + (cur && v.voiceURI === cur.voiceURI ? ' on' : ''),
+        onclick: () => {
+          settings.ttsVoice = v.voiceURI;
+          if (T.playing) ttsPause();
+          if (T.on) ttsStartAt(T.sents[T.pos]?.start ?? pageStart(S.page)); // online voices use shorter chunks
+          render();
+          const u = new SpeechSynthesisUtterance('This is how I will read your book.');
+          u.voice = v; u.lang = v.lang; u.rate = settings.ttsRate;
+          halt();
+          speechSynthesis.speak(u);
+        },
       }, h('b', {}, v.name.replace(/\s*\(.*?\)\s*$/, '')), h('small', {}, [v.lang, voiceScore(v) >= 35 ? 'high quality' : '', v.localService ? '' : 'needs internet'].filter(Boolean).join(' · '))));
-    } else rows.push(h('p', { class: 'pod-status' }, 'No device voices found.'));
+    } else rows.push(h('p', { class: 'list-status' }, 'No voices found on this device.'));
     $('#voice-list').replaceChildren(...rows);
   };
   render();
-  if (ttsOk()) speechSynthesis.onvoiceschanged = render;
+  speechSynthesis.onvoiceschanged = render;
   openSheet('sheet-voice');
 }
 

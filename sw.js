@@ -1,14 +1,12 @@
 // Folio service worker: offline app shell, cached libraries, and the Android share target.
-const VERSION = 'folio-v1.5.0';
-const VOICES = 'folio-voices'; // AI voices + their engine: big, so kept across updates
+const VERSION = 'folio-v1.6.0';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 
 const SHELL_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/settings.js', 'js/sheets.js', 'js/reader.js',
-  'js/sanitize.js', 'js/text.js', 'js/import.js', 'js/pdf.js', 'js/epub.js', 'js/ocr.js', 'js/podcast.js', 'js/viewer.js',
-  'js/natural-voice.js', 'js/voice-worker.js',
+  'js/sanitize.js', 'js/text.js', 'js/import.js', 'js/pdf.js', 'js/epub.js', 'js/ocr.js', 'js/viewer.js',
   'vendor/purify.es.mjs', 'vendor/jszip.min.js', 'vendor/Readability.js',
   'vendor/pdfjs/pdf.min.mjs', 'vendor/pdfjs/pdf.worker.min.mjs',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
@@ -20,7 +18,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (!k.startsWith(VERSION) && k !== VOICES) await caches.delete(k);
+    for (const k of await caches.keys()) if (!k.startsWith(VERSION)) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -36,11 +34,6 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
 
   // Big, versioned library files (OCR engine, fonts, cmaps): cache on first use.
-  // Voice engine: stored by the page when a voice is downloaded; never copied into the libs cache.
-  if (url.pathname.includes('/vendor/piper/')) {
-    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || fetch(e.request)));
-    return;
-  }
   if (url.pathname.includes('/vendor/')) {
     e.respondWith(cacheFirst(e.request));
     return;

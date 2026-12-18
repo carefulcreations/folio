@@ -71,17 +71,6 @@ async function importBytes(buf, { name, type = '', source, url }, ui) {
   }
   const text = decodeText(buf);
   if (kind === 'rtf' || ext === 'rtf') return importText(rtfToText(text), title, ui, source);
-  // Podcast feeds and transcript files (.vtt / .srt / Podcasting 2.0 JSON)
-  const pod = await import('./podcast.js');
-  if (url && pod.looksLikeFeed(text)) {
-    const err = new Error('That’s a podcast feed.');
-    err.podcastFeed = url;
-    throw err;
-  }
-  if (/^(vtt|srt)$/.test(ext) || pod.looksLikeTranscript(text) || (ext === 'json' && /"segments"\s*:/.test(text.slice(0, 2000)))) {
-    ui.progress('Formatting the transcript', 0.5);
-    return pod.bookFromTranscript(text, { title, typeHint: ext, source, url });
-  }
   if (/html?|xhtml/.test(ext) || /html/.test(type) || /^\s*(<!doctype html|<html)/i.test(text.slice(0, 500))) {
     return importHtml(text, { url, fallbackTitle: title, source }, ui);
   }
@@ -93,8 +82,6 @@ async function importBytes(buf, { name, type = '', source, url }, ui) {
 export async function importText(text, title, ui, source = 'Pasted text', opts = {}) {
   text = normalizeText(text || '');
   if (!text.trim()) throw new Error('There’s no text to make a book from.');
-  const pod = await import('./podcast.js');
-  if (pod.looksLikeTranscript(text.trimStart())) return pod.bookFromTranscript(text, { title: title || 'Transcript', source });
   ui.progress('Formatting', 0.4);
   const blocks = textToBlocks(text, opts.markdown === undefined ? undefined : { markdown: opts.markdown });
   if (!title) {

@@ -18,10 +18,8 @@ screen like an app, works offline, and keeps everything on the device.
 - Swipe to turn pages (arrow keys or clicking the page edges on a computer); tap anywhere to show the toolbars.
 - Contents with nested chapters (from the PDF outline / EPUB table of contents / headings).
 - Saves your place automatically, per book, stable across font and screen changes.
-- Podcast transcripts: paste an Apple Podcasts link, an RSS feed, or search by show name; works for shows that publish a transcript in their feed (Podcasting 2.0). .vtt and .srt files work too.
 - Pictures: figures and photos from PDFs and web articles are kept in the book (saved at import, nothing loads while reading); tap one to view full screen and zoom.
-- Read aloud: headphones button reads with your device voices, highlights each sentence and turns pages; speed and voice picker.
-- Natural AI voices (optional): pick one in the read-aloud voice menu to download it once (~93 MB the first time, ~63 MB for each extra voice). It runs entirely on the device (Piper neural voices), works offline, and shows play/pause on the lock screen.
+- Read aloud: headphones button reads with your device voices a paragraph at a time (so rhythm, quotes and asides carry through), highlights the current sentence and turns pages; skips reference marks like [12] and web addresses; speed and voice picker.
 - Bookmarks (toolbar ribbon button), highlights in 4 colours, notes, copy all notes.
 - Search inside the book, with “Back to 34%” after any jump.
 - Progress line: time left in chapter (learns your reading speed), time left in book, page, location.
