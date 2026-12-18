@@ -1,6 +1,6 @@
 // The paginated reader: CSS-column pagination, character-offset positions (stable across
 // font and screen changes), bookmarks, highlights & notes, contents, search, and progress.
-import { $, $$, h, icon, uid, debounce, fmtMinutes, fmtDate, toast, isIOS } from './util.js';
+import { $, $$, h, icon, uid, debounce, fmtMinutes, fmtDate, toast } from './util.js';
 import { sanitizeHtml, htmlStats } from './sanitize.js';
 import { getBook, getContent, putBook } from './db.js';
 import { settings, THEMES, FONTS, LH, MARGIN, applyTheme } from './settings.js';
@@ -809,9 +809,7 @@ function openVoices() {
     const cur = chosenVoice();
     const good = all.filter((v) => voiceScore(v) >= 0);
     const list = showAll || !good.length ? all : good;
-    const rows = [h('p', { class: 'voice-note' }, isIOS()
-      ? 'Want a more natural voice? On your iPhone open Settings and type “Voices” in the search bar (it lives under Accessibility → Spoken Content, called Read & Speak on newer iOS). Tap Voices → English, pick a voice such as Ava or Zoe, and download its Premium or Enhanced version. Then close Folio fully and open it again so the new voice shows up here.'
-      : 'These are the voices built into your device. Voices marked Premium, Enhanced or Natural usually sound best.')];
+    const rows = [h('p', { class: 'voice-note' }, 'Voices marked Premium, Enhanced or Natural usually sound best.')];
     if (list.length) {
       for (const v of list.slice(0, 80)) {
         const tier = voiceTier(v);
