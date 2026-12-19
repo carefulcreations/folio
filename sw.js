@@ -1,5 +1,5 @@
-// Folio service worker: offline app shell, cached libraries, and the Android share target.
-const VERSION = 'folio-v1.7.1';
+// Folio service worker: offline app shell and cached libraries.
+const VERSION = 'folio-v1.8.0';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 
@@ -25,12 +25,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (url.origin !== self.location.origin) return; // never touch third-party requests (link imports)
-
-  if (e.request.method === 'POST' && url.pathname.endsWith('/share-target')) {
-    e.respondWith(receiveShare(e.request));
-    return;
-  }
+  if (url.origin !== self.location.origin) return; // never touch third-party requests
   if (e.request.method !== 'GET') return;
 
   // Big, versioned library files (OCR engine, fonts, cmaps): cache on first use.
@@ -66,39 +61,4 @@ async function networkFirst(req) {
   } catch {
     return (await cached()) || new Response('Offline', { status: 503 });
   }
-}
-
-// ---- Share target: stash shared files/text in IndexedDB, then open the app to import them.
-function inbox() {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open('folio-inbox', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('items', { autoIncrement: true });
-    r.onsuccess = () => res(r.result);
-    r.onerror = () => rej(r.error);
-  });
-}
-
-async function receiveShare(req) {
-  try {
-    const form = await req.formData();
-    const files = form.getAll('files').filter((f) => f && typeof f === 'object' && f.size > 0 && f.size < 300 * 1024 * 1024).slice(0, 20);
-    const item = {
-      title: String(form.get('title') || '').slice(0, 300),
-      text: String(form.get('text') || '').slice(0, 2_000_000),
-      url: String(form.get('url') || '').slice(0, 2000),
-      files,
-      at: Date.now(),
-    };
-    const db = await inbox();
-    await new Promise((res, rej) => {
-      const t = db.transaction('items', 'readwrite');
-      t.objectStore('items').add(item);
-      t.oncomplete = res;
-      t.onerror = () => rej(t.error);
-    });
-    db.close();
-  } catch (e) {
-    // fall through: the app opens anyway
-  }
-  return Response.redirect('./?share=1', 303);
 }

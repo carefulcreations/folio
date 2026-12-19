@@ -33,8 +33,6 @@ const DEFAULTS = {
   status: 'chapter-time',
   sort: 'recent',
   wpm: 230,
-  ttsRate: 1,
-  ttsVoice: '',
 };
 
 let cur = { ...DEFAULTS };

@@ -58,21 +58,3 @@ export function deleteBook(id) {
     t.objectStore('content').delete(id);
   });
 }
-
-// ---- Share-target inbox (written by the service worker, separate DB to avoid version coupling)
-export function takeInbox() {
-  return new Promise((res) => {
-    const req = indexedDB.open('folio-inbox', 1);
-    req.onupgradeneeded = () => req.result.createObjectStore('items', { autoIncrement: true });
-    req.onerror = () => res([]);
-    req.onsuccess = () => {
-      const db = req.result;
-      const t = db.transaction('items', 'readwrite');
-      const st = t.objectStore('items');
-      const all = st.getAll();
-      all.onsuccess = () => { st.clear(); };
-      t.oncomplete = () => { db.close(); res(all.result || []); };
-      t.onerror = () => res([]);
-    };
-  });
-}

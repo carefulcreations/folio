@@ -76,7 +76,6 @@
 [data-theme="parchment"] .chrome { background: var(--paper), var(--surface); }
 [data-theme="parchment"] .r-title { font-style: italic; font-weight: 400; font-size: 17px; text-align: center; }
 [data-theme="parchment"] .r-status { font-style: italic; font-size: 13px; }
-[data-theme="parchment"] .tts-bar { border-radius: 6px; }
 
 /* the page: chapter headings, drop caps, ornaments */
 [data-theme="parchment"] .r-page :is(h1, h2) { font-family: "IM Fell", var(--serif); font-weight: 400; text-align: center; letter-spacing: 0; }
@@ -104,8 +103,7 @@
 /* shelf */
 [data-theme="glass"] .brand { font: 700 24px var(--grot); letter-spacing: .28em; text-transform: uppercase; }
 [data-theme="glass"] .brand-mark { width: 8px; height: 22px; border-radius: 4px; clip-path: none; background: linear-gradient(var(--accent), var(--accent2)); box-shadow: 0 0 12px rgba(103,232,249,.7); }
-[data-theme="glass"] .cont-card, [data-theme="glass"] .add-tile { background: var(--pane); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border-color: var(--line); border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.35); }
-[data-theme="glass"] .add-tile { border-radius: 18px; }
+[data-theme="glass"] .cont-card { background: var(--pane); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border-color: var(--line); border-radius: 22px; box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 10px 30px rgba(0,0,0,.35); }
 [data-theme="glass"] .eyebrow { font: 10.5px var(--mono); letter-spacing: .18em; color: var(--accent); }
 [data-theme="glass"] .cont-title, [data-theme="glass"] .lib-bar h2, [data-theme="glass"] .sheet h2, [data-theme="glass"] .empty h1 { font-family: var(--grot); font-weight: 700; }
 [data-theme="glass"] .lib-bar h2 { font-size: 14px; letter-spacing: .22em; text-transform: uppercase; }
@@ -138,18 +136,15 @@
 /* frosted sheets and toolbars */
 [data-theme="glass"] .sheet { background: rgba(10,16,32,.86); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); border-top: 1px solid var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 -10px 40px rgba(0,0,0,.5); }
 [data-theme="glass"] .chrome { background: rgba(10,16,32,.78); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); }
+[data-theme="glass"] .sel-bar { background: rgba(14,22,42,.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-radius: 22px; }
 [data-theme="glass"] .r-title { font: 11px var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); text-align: center; }
 [data-theme="glass"] .r-chapter { font-family: var(--grot); font-style: normal; }
-[data-theme="glass"] .tts-bar, [data-theme="glass"] .sel-bar { background: rgba(14,22,42,.78); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-radius: 22px; }
-[data-theme="glass"] .tts-bar .tts-play { background: linear-gradient(135deg, var(--accent), var(--accent2)); box-shadow: 0 0 16px rgba(103,232,249,.45); }
-[data-theme="glass"] .tts-rate { font-family: var(--mono); color: var(--accent); }
 
 /* the page: a solid dark panel so text stays easy to read over the glow */
 [data-theme="glass"] .r-viewport { left: calc(var(--safe-l) + 8px); right: calc(var(--safe-r) + 8px); border-radius: 20px; background: rgba(8,13,28,.93); box-shadow: inset 0 0 0 1px rgba(170,215,255,.1); }
 [data-theme="glass"] .r-page { color: #d4e0f3; }
 [data-theme="glass"] .r-page :is(h1, h2, h3) { font-family: var(--grot); font-weight: 700; color: var(--fg); }
 [data-theme="glass"] .r-page a { text-decoration-color: var(--accent); }
-[data-theme="glass"] ::highlight(tts) { background-color: rgba(103,232,249,.12); text-decoration: underline 2px rgba(103,232,249,.75); text-underline-offset: 4px; }
 
 /* the small cover on the Continue reading card */
 [data-theme="parchment"] .cont-cover.gen { padding: 16px 8px 16px 11px; }

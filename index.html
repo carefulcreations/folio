@@ -2,7 +2,7 @@
 <html lang="en" data-theme="paper">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' https: data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none'; manifest-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; media-src 'none'; manifest-src 'self'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f2e7">
@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Folio">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="description" content="A private, offline reader that turns PDFs, web pages, EPUBs, text and photos into comfortable, Kindle-style books.">
+<meta name="description" content="A private, offline reader that turns PDFs, EPUBs, text and HTML files into comfortable, Kindle-style books.">
 <title>Folio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
@@ -22,12 +22,6 @@
 </head>
 <body>
 <svg class="sprite" aria-hidden="true">
-  <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></symbol>
-  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
-  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
-  <symbol id="i-skip-back" viewBox="0 0 24 24"><path d="M18 18l-8-6 8-6zM6 6v12"/></symbol>
-  <symbol id="i-skip-fwd" viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></symbol>
-  <symbol id="i-voice" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M18 6a4 4 0 0 1 0 6M21 3.5a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></symbol>
@@ -36,11 +30,7 @@
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
   <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
   <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></symbol>
-  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></symbol>
-  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></symbol>
-  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></symbol>
-  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
   <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></symbol>
@@ -78,7 +68,7 @@
   <section id="empty" class="empty" hidden>
     <div class="empty-art" aria-hidden="true"><div class="ea-book"></div><div class="ea-book b2"></div><div class="ea-book b3"></div></div>
     <h1>Your shelf is empty</h1>
-    <p>Bring in a PDF link, a file, a web article, copied text, or photos of pages. Folio turns it into a book you can actually read on a phone.</p>
+    <p>Add a PDF, EPUB, text or HTML file from your Files. Folio turns it into a book you can actually read on a phone.</p>
     <button class="btn primary" data-action="add">Add your first book</button>
     <p class="fine"><svg class="ic"><use href="#i-lock"/></svg> Everything stays on this device. No accounts, no tracking.</p>
   </section>
@@ -104,7 +94,6 @@
     <div class="r-title" id="r-title"></div>
     <button class="icon-btn" id="r-toc-btn" aria-label="Contents and notes"><svg><use href="#i-list"/></svg></button>
     <button class="icon-btn" id="r-search-btn" aria-label="Search in book"><svg><use href="#i-search"/></svg></button>
-    <button class="icon-btn" id="r-tts-btn" aria-label="Read aloud"><svg><use href="#i-headphones"/></svg></button>
     <button class="icon-btn" id="r-aa-btn" aria-label="Display settings"><svg><use href="#i-type"/></svg></button>
     <button class="icon-btn" id="r-bm-btn" aria-label="Bookmark this page"><svg><use href="#i-bookmark"/></svg></button>
   </header>
@@ -115,14 +104,6 @@
     <div class="r-loc" id="r-loc"></div>
   </footer>
 
-  <div class="tts-bar" id="tts-bar" hidden>
-    <button class="icon-btn" data-tts="back" aria-label="Previous sentence"><svg><use href="#i-skip-back"/></svg></button>
-    <button class="icon-btn tts-play" data-tts="toggle" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
-    <button class="icon-btn" data-tts="fwd" aria-label="Next sentence"><svg><use href="#i-skip-fwd"/></svg></button>
-    <button class="tts-rate" data-tts="rate" aria-label="Reading speed">1×</button>
-    <button class="icon-btn" data-tts="voice" aria-label="Choose voice"><svg><use href="#i-voice"/></svg></button>
-    <button class="icon-btn" data-tts="stop" aria-label="Stop reading"><svg><use href="#i-x"/></svg></button>
-  </div>
   <div class="sel-bar" id="sel-bar" hidden>
     <button class="sw c-yellow" data-hl="yellow" aria-label="Highlight yellow"></button>
     <button class="sw c-blue" data-hl="blue" aria-label="Highlight blue"></button>
@@ -140,35 +121,6 @@
 
 <!-- ============ SHEETS ============ -->
 <div class="scrim" id="scrim" hidden></div>
-
-<div class="sheet" id="sheet-add" role="dialog" aria-modal="true" aria-labelledby="add-title" hidden>
-  <div class="grab"></div>
-  <h2 id="add-title">Add to library</h2>
-  <form class="url-row" id="url-form">
-    <label for="url-input" class="sr-only">Link</label>
-    <span class="url-ic"><svg class="ic"><use href="#i-link"/></svg></span>
-    <input id="url-input" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a link to a PDF or article">
-    <button class="btn primary" type="submit">Get</button>
-  </form>
-  <div class="add-grid">
-    <button class="add-tile" data-action="pick-file"><svg><use href="#i-file"/></svg><b>Open file</b><small>PDF, EPUB, TXT, HTML, MD</small></button>
-    <button class="add-tile" data-action="paste"><svg><use href="#i-clip"/></svg><b>Paste text</b><small>Anything you copied</small></button>
-    <button class="add-tile" data-action="pick-images"><svg><use href="#i-image"/></svg><b>Photos of pages</b><small>Reads the text (OCR)</small></button>
-    <button class="add-tile" data-action="camera"><svg><use href="#i-camera"/></svg><b>Take a photo</b><small>Scan a page now</small></button>
-  </div>
-  <p class="fine"><svg class="ic"><use href="#i-lock"/></svg> Files are read and converted on your phone. Nothing is uploaded.</p>
-</div>
-
-<div class="sheet tall" id="sheet-paste" role="dialog" aria-modal="true" aria-labelledby="paste-title" hidden>
-  <div class="grab"></div>
-  <h2 id="paste-title">Paste text</h2>
-  <input id="paste-name" class="field" placeholder="Title (optional)" maxlength="200">
-  <textarea id="paste-text" class="field" placeholder="Paste text here. Blank lines start new paragraphs; lines like “Chapter 3” or “# Heading” become chapters."></textarea>
-  <div class="row">
-    <button class="btn" id="paste-clip"><svg class="ic"><use href="#i-clip"/></svg> From clipboard</button>
-    <button class="btn primary" id="paste-go">Make book</button>
-  </div>
-</div>
 
 <div class="sheet" id="sheet-progress" role="dialog" aria-modal="true" aria-labelledby="prog-title" hidden>
   <h2 id="prog-title">Preparing your book</h2>
@@ -229,7 +181,7 @@
       <li>No accounts, analytics, ads, or third-party scripts. Every library Folio uses ships with the app.</li>
       <li>Imported pages are cleaned of scripts, trackers, forms and remote images before they’re saved.</li>
       <li>Links inside books always ask before opening.</li>
-      <li>When you fetch a link, the request goes straight from your phone to that site, without cookies.</li>
+      <li>Folio never connects to other websites: books come only from files you choose.</li>
     </ul>
   </div>
   <p class="fine center">Folio 1.0</p>
@@ -274,17 +226,9 @@
   <label class="check"><input type="checkbox" id="aa-wake"> Keep screen on while reading</label>
 </div>
 
-<div class="sheet tall" id="sheet-voice" role="dialog" aria-modal="true" aria-labelledby="voice-title" hidden>
-  <div class="grab"></div>
-  <h2 id="voice-title">Reading voice</h2>
-  <div class="list-col" id="voice-list"></div>
-</div>
-
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<input type="file" id="file-input" hidden accept=".pdf,.epub,.txt,.text,.md,.markdown,.html,.htm,.xhtml,.rtf,.csv,.json,application/pdf,application/epub+zip,text/*">
-<input type="file" id="image-input" hidden accept="image/*" multiple>
-<input type="file" id="camera-input" hidden accept="image/*" capture="environment">
+<input type="file" id="file-input" hidden accept=".pdf,.epub,.txt,.text,.md,.markdown,.html,.htm,.xhtml,.rtf,application/pdf,application/epub+zip,text/*">
 <input type="file" id="backup-input" hidden accept=".json,application/json">
 </body>
 </html>

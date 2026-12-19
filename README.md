@@ -1,25 +1,20 @@
 # Folio — a private, Kindle-style reader for your phone
 
-Folio turns PDFs, web articles, EPUBs, plain text, Markdown and **photos of pages** into
+Folio turns PDFs, EPUBs, plain text, Markdown and HTML files into
 reflowable, paginated books you can read comfortably on a phone. It installs to the home
 screen like an app, works offline, and keeps everything on the device.
 
 ## What it does
 
 **Bring things in**
-- **Paste a link**: PDF, EPUB, text, or a web article (cleaned up with Readability).
-  GitHub, Dropbox, Google Drive, arXiv and Wikipedia links are rewritten to their direct versions.
-- **Open a file**: PDF, EPUB, TXT, Markdown, HTML, RTF.
-- **Paste text** from anywhere. Blank lines start paragraphs; “Chapter 3” or `# Heading` lines become chapters.
-- **Photos of pages / camera**: on-device OCR (Tesseract). Scanned PDFs are OCR’d too.
-- **Android share sheet**: share a PDF, link or text from any app straight to Folio.
+- **Add**: opens your Files; pick a PDF, EPUB, TXT, Markdown, HTML or RTF file (or drag files in on a computer).
+  Scanned PDFs can be read with on-device text recognition (Tesseract).
 
 **Read like a Kindle**
 - Swipe to turn pages (arrow keys or clicking the page edges on a computer); tap anywhere to show the toolbars.
 - Contents with nested chapters (from the PDF outline / EPUB table of contents / headings).
 - Saves your place automatically, per book, stable across font and screen changes.
-- Pictures: figures and photos from PDFs and web articles are kept in the book (saved at import, nothing loads while reading); tap one to view full screen and zoom.
-- Read aloud: headphones button reads with your device voices a paragraph at a time (so rhythm, quotes and asides carry through), highlights the current sentence and turns pages; skips reference marks like [12] and web addresses; speed and voice picker.
+- Pictures: figures and photos from PDFs and EPUBs are kept in the book (saved at import, nothing loads while reading); tap one to view full screen and zoom.
 - Bookmarks (toolbar ribbon button), highlights in 4 colours, notes, copy all notes.
 - Search inside the book, with “Back to 34%” after any jump.
 - Progress line: time left in chapter (learns your reading speed), time left in book, page, location.
@@ -35,8 +30,8 @@ removes running headers, footers and page numbers, and detects headings by size.
 - Strict Content-Security-Policy: only the app’s own scripts run; no inline scripts; no plugins or frames.
 - Every imported document is sanitized with DOMPurify (allow-list of text tags): scripts, event handlers,
   forms, iframes, styles and **remote images (trackers)** are removed. Content is re-sanitized when displayed.
-- Links fetched from the phone directly, without cookies or referrer; https only; private-network
-  addresses blocked; 200 MB download cap. EPUBs are checked for zip bombs and DRM.
+- Folio makes no network requests of its own: books only come from files you pick
+  (the security policy blocks connections to other sites). EPUBs are checked for zip bombs and DRM.
 - Links inside books always ask before opening. Backups are re-sanitized when restored.
 
 ## Put it on your phone

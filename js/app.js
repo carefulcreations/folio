@@ -1,5 +1,5 @@
 import { $, $$, h, icon, toast, fmtDate, fmtBytes, isIOS, isStandalone } from './util.js';
-import { getAllBooks, getBook, putBook, deleteBook, getContent, addBook, takeInbox } from './db.js';
+import { getAllBooks, getBook, putBook, deleteBook, getContent, addBook } from './db.js';
 import { settings, applyTheme } from './settings.js';
 import { initSheets, openSheet, closeSheet, handlePop, confirmDialog, inputDialog } from './sheets.js';
 import { initReader, openReader, closeReader, readerOpen, themeSwatches } from './reader.js';
@@ -159,29 +159,11 @@ async function runImport(label, fn) {
 
 const importer = () => import('./import.js');
 
-async function addFromUrl(url) {
-  if (!url.trim()) return;
-  closeSheet('sheet-add');
-  const { importUrl } = await importer();
-  runImport('Getting your link', (ui) => importUrl(url, ui));
-}
-
 async function addFiles(files) {
   const list = [...files];
   if (!list.length) return;
-  const { importFile, importImages } = await importer();
-  const images = list.filter((f) => f.type.startsWith('image/'));
-  const others = list.filter((f) => !f.type.startsWith('image/'));
-  for (const f of others) await runImport(`Opening ${f.name}`, (ui) => importFile(f, ui));
-  if (images.length) {
-    const name = images.length === 1 ? images[0].name.replace(/\.[^.]+$/, '') : `Scanned pages ${new Date().toLocaleDateString()}`;
-    await runImport(images.length > 1 ? `Reading ${images.length} photos` : 'Reading your photo', (ui) => importImages(images, /^(IMG|PXL|DSC|image)[-_ ]?\d/i.test(name) ? null : name, ui));
-  }
-}
-
-async function addText(text, title) {
-  const { importText } = await importer();
-  runImport('Making your book', (ui) => importText(text, title || null, ui));
+  const { importFile } = await importer();
+  for (const f of list) await runImport(`Opening ${f.name}`, (ui) => importFile(f, ui));
 }
 
 // ------------------------------------------------------------------ settings, backup, install
@@ -245,55 +227,15 @@ async function importBackup(file) {
   toast(added ? `Restored ${added} book${added === 1 ? '' : 's'}` : 'Nothing new to restore');
 }
 
-// ------------------------------------------------------------------ share target / launch params
-
-async function handleShared() {
-  const params = new URLSearchParams(location.search);
-  if (!params.has('share')) return;
-  history.replaceState(null, '', location.pathname);
-  const items = await takeInbox();
-  for (const it of items) {
-    if (it.files?.length) await addFiles(it.files);
-    const text = [it.title, it.text, it.url].filter(Boolean).join('\n');
-    const url = (it.url || '').trim() || (it.text || '').match(/https?:\/\/\S+/)?.[0];
-    if (!it.files?.length) {
-      if (url && (it.text || '').trim().length < url.length + 200) await addFromUrl(url);
-      else if (text.trim()) await addText(it.text || text, it.title || null);
-    }
-  }
-}
-
 // ------------------------------------------------------------------ boot
 
 function wire() {
   document.addEventListener('click', (e) => {
     const act = e.target.closest('[data-action]')?.dataset.action;
     if (!act) return;
-    if (act === 'add') { openSheet('sheet-add'); }
-    if (act === 'pick-file') { closeSheet('sheet-add'); $('#file-input').click(); }
-    if (act === 'pick-images') { closeSheet('sheet-add'); $('#image-input').click(); }
-    if (act === 'camera') { closeSheet('sheet-add'); $('#camera-input').click(); }
-    if (act === 'paste') { closeSheet('sheet-add'); openSheet('sheet-paste'); }
+    if (act === 'add') $('#file-input').click();
   });
-  $('#url-form').onsubmit = (e) => { e.preventDefault(); addFromUrl($('#url-input').value); $('#url-input').value = ''; };
-  for (const id of ['#file-input', '#image-input', '#camera-input']) {
-    $(id).onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); };
-  }
-  $('#paste-clip').onclick = async () => {
-    try { $('#paste-text').value = await navigator.clipboard.readText(); }
-    catch { toast('Clipboard access was blocked. Long-press in the box and choose Paste.'); }
-  };
-  $('#paste-go').onclick = () => {
-    const text = $('#paste-text').value;
-    if (!text.trim()) { toast('Paste some text first'); return; }
-    // A bare link pasted here is more useful fetched.
-    if (/^\s*https?:\/\/\S+\s*$/.test(text)) { closeSheet('sheet-paste'); addFromUrl(text.trim()); return; }
-    const title = $('#paste-name').value.trim();
-    closeSheet('sheet-paste');
-    $('#paste-text').value = '';
-    $('#paste-name').value = '';
-    addText(text, title);
-  };
+  $('#file-input').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addFiles(f); };
   $('#sort').onchange = (e) => { settings.sort = e.target.value; renderLibrary(); };
   $('#btn-settings').onclick = openSettings;
   $('#backup-export').onclick = exportBackup;
@@ -316,14 +258,6 @@ function wire() {
   // Drag & drop on desktop
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles(e.dataTransfer.files); } });
-  // Paste a link or text anywhere on the library screen
-  addEventListener('paste', (e) => {
-    if (readerOpen() || /input|textarea/i.test(document.activeElement?.tagName)) return;
-    const files = [...(e.clipboardData?.files || [])];
-    if (files.length) { e.preventDefault(); addFiles(files); return; }
-    const t = e.clipboardData?.getData('text') || '';
-    if (/^\s*https?:\/\/\S+\s*$/.test(t)) { e.preventDefault(); addFromUrl(t); }
-  });
 }
 
 async function boot() {
@@ -332,7 +266,6 @@ async function boot() {
   initReader();
   wire();
   await renderLibrary();
-  handleShared();
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('SW', e));
   }
