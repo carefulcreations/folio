@@ -32,7 +32,7 @@ async function renderLibrary() {
   if (last) {
     const pct = Math.round((last.progress?.pct || 0) * 100);
     const chTitle = last.chapters[last.progress?.ch || 0]?.title || '';
-    cont.append(h('button', { class: 'cont-card', onclick: () => open(last.id) },
+    cont.append(h('button', { class: 'cont-card', onclick: (e) => open(last.id, e.currentTarget) },
       cover(last, 'cont-cover'),
       h('div', { class: 'cont-info' },
         h('span', { class: 'eyebrow' }, 'Continue reading'),
@@ -47,7 +47,7 @@ async function renderLibrary() {
     const pct = Math.round((b.progress?.pct || 0) * 100);
     let pressTimer;
     const card = h('div', { class: 'book' },
-      h('button', { class: 'book-open', 'aria-label': `Open ${b.title}`, onclick: () => open(b.id) },
+      h('button', { class: 'book-open', 'aria-label': `Open ${b.title}`, onclick: (e) => open(b.id, e.currentTarget.closest('.book')) },
         cover(b),
         h('span', { class: 'book-title' }, b.title),
         h('span', { class: 'book-sub' }, b.author || kindLabel(b.kind)),
@@ -83,8 +83,14 @@ function cover(b, cls = 'cover') {
     b.author ? h('span', { class: 'gen-author' }, b.author) : null);
 }
 
-async function open(id) {
+// In the Pixel theme the book hops off its shelf and sparkles before it opens.
+async function open(id, card) {
+  if (card && document.documentElement.dataset.theme === 'pixel' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    card.classList.add('pick');
+    await new Promise((r) => setTimeout(r, 480));
+  }
   await openReader(id, { onClose: renderLibrary });
+  card?.classList.remove('pick');
 }
 
 async function bookMenu(id) {

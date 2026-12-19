@@ -18,7 +18,7 @@ screen like an app, works offline, and keeps everything on the device.
 - Bookmarks (toolbar ribbon button), highlights in 4 colours, notes, copy all notes.
 - Search inside the book, with “Back to 34%” after any jump.
 - Progress line: time left in chapter (learns your reading speed), time left in book, page, location.
-- Font (6 styles), size, spacing, margins, justification; 8 themes: Paper, White, Sepia, E-ink, Night, Black, plus Parchment (aged paper, cloth-bound covers, drop caps) and Glass (sci-fi frosted glass with glowing cards).
+- Font (6 styles), size, spacing, margins, justification; 9 themes: Paper, White, Sepia, E-ink, Night, Black, plus Parchment (aged paper, cloth-bound covers, drop caps), Glass (sci-fi frosted glass with glowing cards) and Pixel (8-bit night sky, wooden shelves, idle animations).
 - Two-page spreads on tablets in landscape. Optional keep-screen-on.
 
 **PDF conversion** rebuilds lines and paragraphs from the page layout, mends hyphenated words,

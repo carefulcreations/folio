@@ -10,6 +10,7 @@ export const THEMES = [
   { id: 'black', name: 'Black', bg: '#000000', fg: '#b9b2a8' },
   { id: 'parchment', name: 'Parchment', bg: '#ead9b4', fg: '#3a2a18', font: 'garamond' },
   { id: 'glass', name: 'Glass', bg: '#050813', fg: '#67e8f9', font: 'plex' },
+  { id: 'pixel', name: 'Pixel', bg: '#1d1547', fg: '#f2c14e' },
 ];
 
 export const FONTS = [
