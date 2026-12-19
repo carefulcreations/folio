@@ -661,7 +661,7 @@ function renderAa() {
 
 export function themeSwatches(container, after) {
   container.replaceChildren(...THEMES.map((t) => {
-    const b = h('button', { class: 'theme-sw' + (settings.theme === t.id ? ' on' : ''), 'aria-label': `${t.name} theme`, 'aria-pressed': String(settings.theme === t.id), onclick: () => { if (t.font && settings.theme !== t.id) settings.font = t.font; settings.theme = t.id; applyTheme(); themeSwatches(container, after); after?.(); } },
+    const b = h('button', { class: 'theme-sw' + (settings.theme === t.id ? ' on' : ''), 'aria-label': `${t.name} theme`, 'aria-pressed': String(settings.theme === t.id), onclick: () => { settings.theme = t.id; applyTheme(); themeSwatches(container, after); after?.(); } },
       h('span', { class: 'sw-chip' }, 'Aa'), h('small', {}, t.name));
     b.querySelector('.sw-chip').style.background = t.bg;
     b.querySelector('.sw-chip').style.color = t.fg;

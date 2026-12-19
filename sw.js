@@ -1,10 +1,10 @@
 // Folio service worker: offline app shell and cached libraries.
-const VERSION = 'folio-v1.9.0';
+const VERSION = 'folio-v2.0.0';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 
 const SHELL_FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/themes.css', 'css/pixel.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/settings.js', 'js/sheets.js', 'js/reader.js',
   'js/sanitize.js', 'js/text.js', 'js/import.js', 'js/pdf.js', 'js/epub.js', 'js/ocr.js', 'js/viewer.js',
   'vendor/purify.es.mjs', 'vendor/jszip.min.js', 'vendor/Readability.js',
@@ -28,7 +28,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return; // never touch third-party requests
   if (e.request.method !== 'GET') return;
 
-  // Big, versioned library files (OCR engine, fonts, cmaps): cache on first use.
+  // Big, versioned library files (OCR engine, cmaps): cache on first use.
   if (url.pathname.includes('/vendor/')) {
     e.respondWith(cacheFirst(e.request));
     return;

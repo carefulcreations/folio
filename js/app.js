@@ -32,7 +32,7 @@ async function renderLibrary() {
   if (last) {
     const pct = Math.round((last.progress?.pct || 0) * 100);
     const chTitle = last.chapters[last.progress?.ch || 0]?.title || '';
-    cont.append(h('button', { class: 'cont-card', onclick: (e) => open(last.id, e.currentTarget) },
+    cont.append(h('button', { class: 'cont-card', onclick: () => open(last.id) },
       cover(last, 'cont-cover'),
       h('div', { class: 'cont-info' },
         h('span', { class: 'eyebrow' }, 'Continue reading'),
@@ -47,7 +47,7 @@ async function renderLibrary() {
     const pct = Math.round((b.progress?.pct || 0) * 100);
     let pressTimer;
     const card = h('div', { class: 'book' },
-      h('button', { class: 'book-open', 'aria-label': `Open ${b.title}`, onclick: (e) => open(b.id, e.currentTarget.closest('.book')) },
+      h('button', { class: 'book-open', 'aria-label': `Open ${b.title}`, onclick: () => open(b.id) },
         cover(b),
         h('span', { class: 'book-title' }, b.title),
         h('span', { class: 'book-sub' }, b.author || kindLabel(b.kind)),
@@ -75,22 +75,15 @@ function progressBar(pct, slim = false) {
 // Every book gets a typeset cover in the app's palette (no shrunken page scans),
 // so the shelf looks like one set. The style is picked from the title's hash.
 function cover(b, cls = 'cover') {
-  const hue = ((b.hue ?? 30) % 360 + 360) % 360;
-  const style = Math.floor(hue / 90); // 0..3
-  return h('span', { class: `${cls} gen cv-${style} cx-${Math.floor(hue / 45)}`, 'data-kind': (b.kind || '').toUpperCase() },
+  const style = Math.floor(((b.hue ?? 30) % 360) / 90); // 0..3
+  return h('span', { class: `${cls} gen cv-${style}` },
     h('span', { class: 'gen-title' }, b.title),
     h('span', { class: 'gen-rule' }),
     b.author ? h('span', { class: 'gen-author' }, b.author) : null);
 }
 
-// In the Pixel theme the book hops off its shelf and sparkles before it opens.
-async function open(id, card) {
-  if (card && document.documentElement.dataset.theme === 'pixel' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    card.classList.add('pick');
-    await new Promise((r) => setTimeout(r, 480));
-  }
+async function open(id) {
   await openReader(id, { onClose: renderLibrary });
-  card?.classList.remove('pick');
 }
 
 async function bookMenu(id) {

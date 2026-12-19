@@ -2,15 +2,8 @@
 const KEY = 'folio.settings.v1';
 
 export const THEMES = [
-  { id: 'paper', name: 'Paper', bg: '#f7f2e7', fg: '#24232a' },
-  { id: 'white', name: 'White', bg: '#ffffff', fg: '#1a1a1a' },
-  { id: 'sepia', name: 'Sepia', bg: '#ecdfc6', fg: '#4a3a28' },
-  { id: 'eink', name: 'E-ink', bg: '#e9e9e6', fg: '#111111' },
-  { id: 'night', name: 'Night', bg: '#1d1b19', fg: '#d8cfc2' },
-  { id: 'black', name: 'Black', bg: '#000000', fg: '#b9b2a8' },
-  { id: 'parchment', name: 'Parchment', bg: '#ead9b4', fg: '#3a2a18', font: 'garamond' },
-  { id: 'glass', name: 'Glass', bg: '#050813', fg: '#67e8f9', font: 'plex' },
-  { id: 'pixel', name: 'Pixel', bg: '#1d1547', fg: '#f2c14e' },
+  { id: 'paper', name: 'Light', bg: '#f7f2e7', fg: '#24232a' },
+  { id: 'night', name: 'Dark', bg: '#1d1b19', fg: '#d8cfc2' },
 ];
 
 export const FONTS = [
@@ -18,8 +11,6 @@ export const FONTS = [
   { id: 'book', name: 'Book', label: 'Book', stack: '"Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", "Noto Serif", Georgia, serif' },
   { id: 'sans', name: 'Sans', label: 'Sans', stack: 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif' },
   { id: 'open', name: 'Open', label: 'Open', stack: 'Verdana, Tahoma, "DejaVu Sans", "Noto Sans", sans-serif' },
-  { id: 'garamond', name: 'Garamond', label: 'Garamond', stack: '"EB Garamond", Garamond, "Palatino Linotype", Georgia, serif' },
-  { id: 'plex', name: 'Plex', label: 'Plex', stack: '"Plex Sans", "IBM Plex Sans", system-ui, "Segoe UI", sans-serif' },
 ];
 
 const DEFAULTS = {
@@ -38,6 +29,9 @@ const DEFAULTS = {
 
 let cur = { ...DEFAULTS };
 try { cur = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* corrupted: defaults */ }
+// Older versions had more themes and fonts: fold them into Light/Dark and the standard fonts.
+if (!THEMES.some((t) => t.id === cur.theme)) cur.theme = /^(black|glass|pixel)$/.test(cur.theme) ? 'night' : 'paper';
+if (!FONTS.some((f) => f.id === cur.font)) cur.font = cur.font === 'plex' ? 'sans' : 'serif';
 
 const listeners = new Set();
 
