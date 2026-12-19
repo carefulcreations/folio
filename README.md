@@ -10,6 +10,12 @@ screen like an app, works offline, and keeps everything on the device.
 - **Add**: opens your Files; pick a PDF, EPUB, TXT, Markdown, HTML or RTF file (or drag files in on a computer).
   Scanned PDFs can be read with on-device text recognition (Tesseract).
 
+**A bookshelf, not a file list**
+- Home screen is an old wooden bookcase under a tree canopy: books stand as spines with vertical titles
+  (width follows length), lit by a lantern, with fairy lights, ivy, dew-covered cobwebs, candles and a firefly jar.
+- Tap a spine: the book slides out and a card pops up (Read / Continue, rename, start over, delete).
+  A brass plaque on the crown continues your last book. Light = sunlit glade, Dark = the grove at night.
+
 **Read like a Kindle**
 - Swipe to turn pages (arrow keys or clicking the page edges on a computer); tap anywhere to show the toolbars.
 - Contents with nested chapters (from the PDF outline / EPUB table of contents / headings).

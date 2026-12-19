@@ -1,10 +1,10 @@
 // Folio service worker: offline app shell and cached libraries.
-const VERSION = 'folio-v2.0.0';
+const VERSION = 'folio-v2.1.0';
 const SHELL = `${VERSION}-shell`;
 const LIBS = `${VERSION}-libs`;
 
 const SHELL_FILES = [
-  './', 'index.html', 'manifest.webmanifest', 'css/app.css',
+  './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'css/shelf.css', 'js/shelf.js', 'img/grove/canopy.svg', 'img/grove/ivy.svg', 'img/grove/web.svg', 'img/grove/plant.svg', 'img/grove/leaf.svg', 'img/grove/leaf2.svg',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/settings.js', 'js/sheets.js', 'js/reader.js',
   'js/sanitize.js', 'js/text.js', 'js/import.js', 'js/pdf.js', 'js/epub.js', 'js/ocr.js', 'js/viewer.js',
   'vendor/purify.es.mjs', 'vendor/jszip.min.js', 'vendor/Readability.js',
