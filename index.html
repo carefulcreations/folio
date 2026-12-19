@@ -17,7 +17,6 @@
 <link rel="icon" href="icons/favicon-32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="css/app.css">
-<link rel="stylesheet" href="css/shelf.css">
 <script type="module" src="js/app.js"></script>
 </head>
 <body>
@@ -44,53 +43,36 @@
 
 <!-- ============ LIBRARY ============ -->
 <main id="library" class="view">
-  <div class="grove" aria-hidden="true">
-    <div class="g-rays"><i></i><i></i><i></i><i></i></div>
-    <div class="g-canopy"></div>
-    <div class="g-motes"></div><div class="g-motes m2"></div>
-    <i class="g-leaf"></i><i class="g-leaf f2"></i><i class="g-leaf f3"></i>
-  </div>
-
   <header class="lib-head">
-    <div class="brand">Folio</div>
-    <div class="lib-tools">
-      <label class="sort">
-        <span class="sr-only">Order books by</span>
-        <select id="sort">
-          <option value="recent">Recent</option>
-          <option value="title">Title</option>
-          <option value="added">Date added</option>
-          <option value="progress">Progress</option>
-        </select>
-      </label>
-      <button class="icon-btn" id="btn-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
-    </div>
+    <div class="brand"><span class="brand-mark"></span>Folio</div>
+    <button class="icon-btn" id="btn-settings" aria-label="Settings"><svg><use href="#i-gear"/></svg></button>
   </header>
 
+  <section id="continue" class="continue" hidden></section>
+
+  <div class="lib-bar" id="lib-bar" hidden>
+    <h2>Library</h2>
+    <label class="sort">
+      <span class="sr-only">Sort</span>
+      <select id="sort">
+        <option value="recent">Recent</option>
+        <option value="title">Title</option>
+        <option value="added">Date added</option>
+        <option value="progress">Progress</option>
+      </select>
+    </label>
+  </div>
+  <div id="books" class="grid"></div>
+
   <section id="empty" class="empty" hidden>
+    <div class="empty-art" aria-hidden="true"><div class="ea-book"></div><div class="ea-book b2"></div><div class="ea-book b3"></div></div>
     <h1>Your shelf is empty</h1>
-    <p>Add a PDF, EPUB, text or HTML file from your Files and it will appear here as a book on the shelf.</p>
+    <p>Add a PDF, EPUB, text or HTML file from your Files. Folio turns it into a book you can actually read on a phone.</p>
     <button class="btn primary" data-action="add">Add your first book</button>
-    <p class="fine">Everything stays on this device. No accounts, no tracking.</p>
+    <p class="fine"><svg class="ic"><use href="#i-lock"/></svg> Everything stays on this device. No accounts, no tracking.</p>
   </section>
 
-  <section class="case" aria-label="Your bookshelf">
-    <div class="case-crown">
-      <span class="case-moss" aria-hidden="true"></span>
-      <button class="plaque" id="plaque" hidden></button>
-    </div>
-    <div class="case-body">
-      <div class="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-      <div id="shelves" class="shelves"></div>
-      <i class="case-web" aria-hidden="true"><b></b><b></b><b></b></i>
-      <i class="case-web low" aria-hidden="true"><b></b><b></b></i>
-    </div>
-    <div class="case-base"></div>
-    <i class="case-ivy" aria-hidden="true"></i>
-    <i class="lantern" aria-hidden="true"><b></b></i>
-  </section>
-
-  <button class="fab" data-action="add" aria-label="Add a book">+ Add book</button>
+  <button class="fab" data-action="add" aria-label="Add a book"><svg><use href="#i-plus"/></svg><span>Add</span></button>
 </main>
 
 <!-- ============ READER ============ -->
@@ -159,16 +141,15 @@
   <div class="row end"><button class="btn" id="input-delete" hidden>Delete</button><span class="grow"></span><button class="btn" id="input-no">Cancel</button><button class="btn primary" id="input-yes">Save</button></div>
 </div>
 
-<div class="sheet pop" id="sheet-book" role="dialog" aria-modal="true" aria-labelledby="book-title" hidden>
-  <div class="pop-cover" id="pop-cover" aria-hidden="true"></div>
+<div class="sheet" id="sheet-book" role="dialog" aria-modal="true" aria-labelledby="book-title" hidden>
+  <div class="grab"></div>
   <h2 id="book-title"></h2>
   <p class="book-meta" id="book-meta"></p>
-  <div class="pop-prog" id="pop-prog"></div>
-  <button class="btn primary pop-read" data-book="open" id="pop-read">Read</button>
-  <div class="pop-acts">
-    <button data-book="rename">Rename</button>
-    <button data-book="restart">Start over</button>
-    <button data-book="delete" class="danger">Delete</button>
+  <div class="menu">
+    <button data-book="open"><svg><use href="#i-back" class="flip"/></svg>Open</button>
+    <button data-book="rename"><svg><use href="#i-pen"/></svg>Rename</button>
+    <button data-book="restart"><svg><use href="#i-undo"/></svg>Start from beginning</button>
+    <button data-book="delete" class="danger"><svg><use href="#i-trash"/></svg>Delete from this device</button>
   </div>
 </div>
 

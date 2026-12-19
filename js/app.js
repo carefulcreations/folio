@@ -1,19 +1,19 @@
-import { $, h, toast, fmtDate, fmtBytes, isIOS, isStandalone } from './util.js';
+import { $, $$, h, icon, toast, fmtDate, fmtBytes, isIOS, isStandalone } from './util.js';
 import { getAllBooks, getBook, putBook, deleteBook, getContent, addBook } from './db.js';
 import { settings, applyTheme } from './settings.js';
 import { initSheets, openSheet, closeSheet, handlePop, confirmDialog, inputDialog } from './sheets.js';
 import { initReader, openReader, closeReader, readerOpen, themeSwatches } from './reader.js';
-import { renderShelves, spineColor } from './shelf.js';
 
 let installEvent = null;
 
 // ------------------------------------------------------------------ library
 
-let shelfBooks = [];
-
 async function renderLibrary() {
   const books = await getAllBooks().catch(() => []);
+  const grid = $('#books');
+  grid.replaceChildren();
   $('#empty').hidden = books.length > 0;
+  $('#lib-bar').hidden = books.length === 0;
   $('#sort').value = settings.sort;
 
   const sorters = {
@@ -23,66 +23,83 @@ async function renderLibrary() {
     progress: (a, b) => (b.progress?.pct || 0) - (a.progress?.pct || 0),
   };
   books.sort(sorters[settings.sort] || sorters.recent);
-  shelfBooks = books;
 
-  // Continue reading: a brass plaque on the bookcase, most recently opened unfinished book.
-  const last = [...books].filter((b) => b.lastOpened && (b.progress?.pct || 0) < 0.995).sort((a, b) => b.lastOpened - a.lastOpened)[0];
-  const plaque = $('#plaque');
-  plaque.hidden = !last;
+  // Continue reading: most recently opened, unfinished
+  const last = [...books].filter((b) => b.lastOpened).sort((a, b) => b.lastOpened - a.lastOpened)[0];
+  const cont = $('#continue');
+  cont.replaceChildren();
+  cont.hidden = !last;
   if (last) {
     const pct = Math.round((last.progress?.pct || 0) * 100);
-    plaque.replaceChildren(h('small', {}, 'Continue'), h('span', {}, last.title), h('small', {}, `${pct}%`));
-    plaque.setAttribute('aria-label', `Continue reading ${last.title}, ${pct}% read`);
-    plaque.onclick = () => open(last.id);
+    const chTitle = last.chapters[last.progress?.ch || 0]?.title || '';
+    cont.append(h('button', { class: 'cont-card', onclick: () => open(last.id) },
+      cover(last, 'cont-cover'),
+      h('div', { class: 'cont-info' },
+        h('span', { class: 'eyebrow' }, 'Continue reading'),
+        h('strong', { class: 'cont-title' }, last.title),
+        last.author ? h('span', { class: 'cont-author' }, last.author) : null,
+        h('span', { class: 'cont-ch' }, chTitle),
+        progressBar(pct),
+        h('span', { class: 'cont-pct' }, `${pct}% read`))));
   }
-  layoutShelves();
-}
 
-function layoutShelves() {
-  renderShelves($('#shelves'), shelfBooks, pickBook);
-}
-
-// Tapping a spine slides the book out of the shelf, then its card pops up.
-async function pickBook(b, el) {
-  if (el.classList.contains('out')) return;
-  el.classList.add('out');
-  await new Promise((r) => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 280));
-  bookMenu(b.id, el);
+  for (const b of books) {
+    const pct = Math.round((b.progress?.pct || 0) * 100);
+    let pressTimer;
+    const card = h('div', { class: 'book' },
+      h('button', { class: 'book-open', 'aria-label': `Open ${b.title}`, onclick: () => open(b.id) },
+        cover(b),
+        h('span', { class: 'book-title' }, b.title),
+        h('span', { class: 'book-sub' }, b.author || kindLabel(b.kind)),
+        progressBar(pct, true)),
+      h('button', { class: 'book-more icon-btn sm', 'aria-label': `More options for ${b.title}`, onclick: () => bookMenu(b.id) }, icon('dots')));
+    // long-press = menu
+    card.addEventListener('pointerdown', () => { pressTimer = setTimeout(() => { pressTimer = 'fired'; bookMenu(b.id); }, 550); });
+    card.addEventListener('pointerup', (e) => { if (pressTimer === 'fired') e.preventDefault(); clearTimeout(pressTimer); });
+    card.addEventListener('pointerleave', () => clearTimeout(pressTimer));
+    card.addEventListener('pointercancel', () => clearTimeout(pressTimer));
+    card.addEventListener('click', (e) => { if (pressTimer === 'fired') { e.stopPropagation(); e.preventDefault(); pressTimer = null; } }, true);
+    card.addEventListener('contextmenu', (e) => e.preventDefault());
+    grid.append(card);
+  }
 }
 
 const kindLabel = (k) => ({ pdf: 'PDF', epub: 'EPUB', web: 'Web article', html: 'Web page', text: 'Text', podcast: 'Podcast' }[k] || 'Document');
 
-function progressBar(pct) {
-  const bar = h('span', { class: 'prog', role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'prog-in' }));
+function progressBar(pct, slim = false) {
+  const bar = h('span', { class: 'prog' + (slim ? ' slim' : ''), role: 'progressbar', 'aria-valuenow': String(pct), 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('span', { class: 'prog-in' }));
   bar.firstChild.style.width = pct + '%';
   return bar;
+}
+
+// Every book gets a typeset cover in the app's palette (no shrunken page scans),
+// so the shelf looks like one set. The style is picked from the title's hash.
+function cover(b, cls = 'cover') {
+  const style = Math.floor(((b.hue ?? 30) % 360) / 90); // 0..3
+  return h('span', { class: `${cls} gen cv-${style}` },
+    h('span', { class: 'gen-title' }, b.title),
+    h('span', { class: 'gen-rule' }),
+    b.author ? h('span', { class: 'gen-author' }, b.author) : null);
 }
 
 async function open(id) {
   await openReader(id, { onClose: renderLibrary });
 }
 
-async function bookMenu(id, spineEl) {
+async function bookMenu(id) {
   const b = await getBook(id);
-  if (!b) { spineEl?.classList.remove('out'); return; }
-  const pct = Math.round((b.progress?.pct || 0) * 100);
+  if (!b) return;
+  $('#book-title').textContent = b.title;
   const words = b.totalWords || 0;
   const hours = words / (settings.wpm || 230) / 60;
-  $('#book-title').textContent = b.title;
-  const coverEl = $('#pop-cover');
-  coverEl.style.setProperty('--c', spineColor(b));
-  coverEl.replaceChildren(...[h('span', {}, b.title), b.author ? h('small', {}, b.author) : null].filter(Boolean));
   $('#book-meta').textContent = [
-    b.author,
     kindLabel(b.kind),
-    `about ${hours < 1 ? Math.max(1, Math.round(hours * 60)) + ' min' : hours.toFixed(1) + ' h'} of reading`,
-    `added ${fmtDate(b.addedAt)}`,
+    `${words.toLocaleString()} words (about ${hours < 1 ? Math.max(1, Math.round(hours * 60)) + ' min' : hours.toFixed(1) + ' h'})`,
+    `${b.chapters.length} section${b.chapters.length === 1 ? '' : 's'}`,
+    `Added ${fmtDate(b.addedAt)}`,
+    b.source ? `From ${b.source.length > 70 ? b.source.slice(0, 70) + '…' : b.source}` : '',
   ].filter(Boolean).join(' · ');
-  const prog = $('#pop-prog');
-  prog.replaceChildren();
-  if (pct > 0) prog.append(progressBar(pct), h('span', {}, `${pct}% read`));
-  $('#pop-read').textContent = pct > 0 && pct < 100 ? 'Continue reading' : 'Read';
-  openSheet('sheet-book', { onClose: () => spineEl?.classList.remove('out') });
+  openSheet('sheet-book');
   $('#sheet-book').onclick = async (e) => {
     const act = e.target.closest('[data-book]')?.dataset.book;
     if (!act) return;
@@ -231,8 +248,6 @@ function wire() {
     closeSheet('sheet-settings');
   };
 
-  let rz;
-  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (!readerOpen()) layoutShelves(); }, 150); });
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e; });
   addEventListener('popstate', () => {
     if (handlePop()) return;
